@@ -1,10 +1,17 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  createClient,
+  isAuthApiError,
+  isAuthRetryableFetchError,
+  type Session,
+  type SupabaseClient,
+} from '@supabase/supabase-js';
 import { useEffect, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 import { usePreferences } from '../preferences';
 import type { ZyliadMe } from '../types';
-import { loadSupabaseConfig, supabaseProjectHost } from './config';
+import { loadSupabaseConfig, supabaseProjectHost, type SupabaseConfigValues } from './config';
 import { createZyliadAPI, type ZyliadAPI } from './client';
+import { secureSessionStorage } from './secureSessionStorage';
 
 export type SessionStatus = 'checking' | 'missingConfig' | 'unreachable' | 'connected';
 
@@ -27,7 +34,9 @@ function text(french: string, english: string): string {
   return localize(french, english);
 }
 
+/** Set only while the server is known to be reachable. */
 let supabaseClient: SupabaseClient | null = null;
+let sharedClient: SupabaseClient | null = null;
 let refreshInFlight: Promise<string | null> | null = null;
 
 const refreshBridge = {
@@ -64,6 +73,11 @@ function subscribe(listener: () => void): () => void {
 
 function getSnapshot(): SessionSnapshot {
   return snapshot;
+}
+
+/** The signed-in client, or null while offline or not configured. */
+export function getSupabase(): SupabaseClient | null {
+  return supabaseClient;
 }
 
 export function sessionIsSignedIn(): boolean {
@@ -168,6 +182,33 @@ async function refreshAccount() {
   }
 }
 
+/** One client for the app's lifetime: two would race to refresh the same session. */
+function getSharedClient(values: SupabaseConfigValues): SupabaseClient {
+  if (sharedClient) return sharedClient;
+  const client = createClient(values.url, values.publishableKey, {
+    auth: {
+      storage: secureSessionStorage,
+      flowType: 'pkce',
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false,
+    },
+  });
+  sharedClient = client;
+
+  client.auth.onAuthStateChange((event) => {
+    // Also fires when the server revokes the session, not only on a manual sign-out.
+    if (event === 'SIGNED_OUT') {
+      patchSession({ email: null, displayName: null, credits: null });
+    }
+  });
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') void client.auth.startAutoRefresh();
+    else void client.auth.stopAutoRefresh();
+  });
+  return client;
+}
+
 export async function connect(): Promise<void> {
   patchSession({ status: 'checking', authMessage: null });
   const values = loadSupabaseConfig();
@@ -177,15 +218,7 @@ export async function connect(): Promise<void> {
     return;
   }
   patchSession({ projectHost: supabaseProjectHost(values) });
-  supabaseClient = createClient(values.url, values.publishableKey, {
-    auth: {
-      storage: AsyncStorage,
-      flowType: 'pkce',
-      autoRefreshToken: true,
-      persistSession: true,
-      detectSessionInUrl: false,
-    },
-  });
+  supabaseClient = getSharedClient(values);
 
   try {
     await pingAuth(values.url, values.publishableKey);
@@ -203,6 +236,24 @@ export async function connect(): Promise<void> {
   await refreshAccount();
 }
 
+function signInErrorMessage(error: unknown): string {
+  if (isAuthRetryableFetchError(error)) {
+    return text('Connexion impossible. Vérifiez votre réseau et réessayez.', 'Could not connect. Check your network and try again.');
+  }
+  if (isAuthApiError(error)) {
+    if (error.code === 'invalid_credentials') {
+      return text('E-mail ou mot de passe incorrect.', 'Incorrect email or password.');
+    }
+    if (error.code === 'email_not_confirmed') {
+      return text('Confirmez votre e-mail avant de vous connecter.', 'Confirm your email before signing in.');
+    }
+    if (error.status === 429) {
+      return text('Trop de tentatives. Réessayez dans quelques minutes.', 'Too many attempts. Try again in a few minutes.');
+    }
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
 export async function signIn(email: string, password: string): Promise<void> {
   patchSession({ authMessage: null });
   if (!supabaseClient) {
@@ -214,7 +265,7 @@ export async function signIn(email: string, password: string): Promise<void> {
     if (error) throw error;
     await refreshAccount();
   } catch (error) {
-    patchSession({ authMessage: error instanceof Error ? error.message : String(error) });
+    patchSession({ authMessage: signInErrorMessage(error) });
   }
 }
 

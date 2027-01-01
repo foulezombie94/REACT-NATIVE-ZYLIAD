@@ -1,11 +1,12 @@
 import React, { useEffect } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { refreshProjects, useConversation } from '../chat/conversation';
 import { statusLabel } from '../data/sidebar';
 import { tabPlaceholderCopy, tabTitle } from '../data/tabs';
 import { useSession } from '../api/session';
 import { usePreferences } from '../preferences';
-import { chrome, theme } from '../theme';
+import { createThemedStyles } from '../theme';
 import type { AppTab } from '../types';
 import { TabIcon } from './TabIcon';
 
@@ -14,9 +15,11 @@ type Props = {
 };
 
 export function TabPlaceholder({ tab }: Props) {
+  const styles = useStyles();
   const { text } = usePreferences();
   const session = useSession();
   const conversation = useConversation();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (tab === 'projects') {
@@ -27,7 +30,7 @@ export function TabPlaceholder({ tab }: Props) {
   if (tab === 'projects') {
     return (
       <View style={styles.projectsRoot}>
-        <Text style={styles.projectsTitle}>{tabTitle(tab, text)}</Text>
+        <Text style={[styles.projectsTitle, { paddingTop: Math.max(insets.top, 8) + 52 }]}>{tabTitle(tab, text)}</Text>
         {conversation.isLoadingProjects && conversation.projects.length === 0 ? (
           <Text style={styles.status}>{text('Chargement des projets…', 'Loading projects…')}</Text>
         ) : conversation.projectsError && conversation.projects.length === 0 ? (
@@ -64,7 +67,7 @@ export function TabPlaceholder({ tab }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((theme) => StyleSheet.create({
   root: {
     flex: 1,
     alignItems: 'center',
@@ -97,7 +100,6 @@ const styles = StyleSheet.create({
     fontFamily: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' }),
     color: theme.greeting,
     paddingHorizontal: 22,
-    paddingTop: 56,
     paddingBottom: 16,
   },
   status: {
@@ -116,14 +118,14 @@ const styles = StyleSheet.create({
   projectTitle: {
     fontSize: 17,
     fontWeight: '500',
-    color: chrome.sidebarRow,
+    color: theme.sidebarRow,
   },
   projectStatus: {
     fontSize: 13,
-    color: chrome.sidebarMuted,
+    color: theme.sidebarMuted,
   },
   projectPrompt: {
     fontSize: 14,
     color: theme.placeholder,
   },
-});
+}));

@@ -1,7 +1,7 @@
 export type AppLanguage = 'fr' | 'en';
 export type AppAppearance = 'system' | 'light' | 'dark';
 export type VideoFormat = 'vertical' | 'horizontal' | 'square';
-export type AppTab = 'chat' | 'projects' | 'code' | 'artifacts';
+export type AppTab = 'chat' | 'projects' | 'explore';
 
 export type SidebarTimestamp =
   | { kind: 'hoursAgo'; hours: number }

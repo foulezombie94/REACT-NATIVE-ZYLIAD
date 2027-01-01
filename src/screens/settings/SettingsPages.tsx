@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccountAvatar } from '../../components/AccountAvatar';
+import { AppIcon } from '../../components/AppIcon';
+import { GlassCircleButton } from '../../components/GlassCircleButton';
+import { AVATAR_COLORS, COMPOSE_COLORS } from '../../data/avatar';
 import { usePreferences } from '../../preferences';
-import { theme } from '../../theme';
+import { brand, useTheme } from '../../theme';
 import type { AppAppearance, AppLanguage, VideoFormat } from '../../types';
 import { formatCredits } from './creditsFormat';
 import { languageNativeName } from './language';
@@ -28,23 +32,23 @@ type PageProps = {
   onBack: () => void;
 };
 
-export function ProfileSettingsPage({ session, onBack }: PageProps) {
+export function ProfileSettingsPage({ session, onBack, onSignIn }: PageProps & { onSignIn: () => void }) {
   const { text, nickname, setNickname, instructions, setInstructions } = usePreferences();
   const colors = useSettingsColors();
-  const [fullName, setFullName] = useState(session.displayName ?? '');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const displayName = session.displayName ?? '';
+  const [fullName, setFullName] = useState(displayName);
+  const [nameSource, setNameSource] = useState(displayName);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    setFullName(session.displayName ?? '');
-  }, [session.displayName]);
-
-  const canSignIn =
-    email.trim().length > 0 && password.length > 0 && session.status === 'connected';
+  if (displayName !== nameSource) {
+    setNameSource(displayName);
+    setFullName(displayName);
+  }
 
   return (
     <SettingsPageChrome title={text('Profil', 'Profile')} onBack={onBack}>
+      <AvatarColorPicker />
+
       {session.isSignedIn ? (
         <>
           <SettingsSection
@@ -93,34 +97,9 @@ export function ProfileSettingsPage({ session, onBack }: PageProps) {
           </SettingsSection>
         </>
       ) : (
-        <>
-          <SettingsSection>
-            {withDividers([
-              <SettingsField
-                key="email"
-                label={text('E-mail', 'Email')}
-                value={email}
-                onChangeText={setEmail}
-              />,
-              <SettingsField
-                key="password"
-                label={text('Mot de passe', 'Password')}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-              />,
-            ])}
-          </SettingsSection>
-          <SettingsSection>
-            <SettingsPrimaryButton
-              title={text('Se connecter', 'Sign in')}
-              disabled={!canSignIn}
-              onPress={() => {
-                void session.signIn(email, password);
-              }}
-            />
-          </SettingsSection>
-        </>
+        <SettingsSection>
+          <SettingsPrimaryButton title={text('Se connecter', 'Sign in')} onPress={onSignIn} />
+        </SettingsSection>
       )}
 
       {session.authMessage ? (
@@ -132,7 +111,73 @@ export function ProfileSettingsPage({ session, onBack }: PageProps) {
   );
 }
 
+function AvatarColorPicker() {
+  const { text, avatarColor, setAvatarColor } = usePreferences();
+  return (
+    <SettingsSection title={text('Photo de profil', 'Profile picture')}>
+      <View style={styles.colorBlock}>
+        <AccountAvatar size={76} />
+        <ColorSwatches colors={AVATAR_COLORS} perRow={4} selected={avatarColor} onSelect={setAvatarColor} />
+      </View>
+    </SettingsSection>
+  );
+}
+
+function ComposeColorPicker() {
+  const { text, composeColor, setComposeColor } = usePreferences();
+  return (
+    <SettingsSection
+      title={text('Bouton écrire', 'Write button')}
+      footer={text('Le bouton en bas à droite du menu.', 'The button at the bottom right of the menu.')}
+    >
+      <View style={styles.colorBlock}>
+        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <GlassCircleButton accessibilityLabel="" onPress={() => {}} filled fillColor={composeColor} size={60}>
+            <AppIcon name="create-outline" size={26} color={brand.white} />
+          </GlassCircleButton>
+        </View>
+        <ColorSwatches colors={COMPOSE_COLORS} perRow={5} selected={composeColor} onSelect={setComposeColor} />
+      </View>
+    </SettingsSection>
+  );
+}
+
+function ColorSwatches({
+  colors: options,
+  perRow,
+  selected,
+  onSelect,
+}: {
+  colors: readonly string[];
+  perRow: number;
+  selected: string | null;
+  onSelect: (color: string) => void;
+}) {
+  const { text } = usePreferences();
+  const colors = useSettingsColors();
+  return (
+    <View style={[styles.swatches, { width: perRow * 44 + (perRow - 1) * 12 }]} accessibilityRole="radiogroup">
+      {options.map((color, index) => {
+        const checked = color === selected;
+        return (
+          <Pressable
+            key={color}
+            onPress={() => onSelect(color)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked }}
+            accessibilityLabel={text(`Couleur ${index + 1}`, `Color ${index + 1}`)}
+            style={[styles.swatchRing, { borderColor: checked ? colors.label : 'transparent' }]}
+          >
+            <View style={[styles.swatch, { backgroundColor: color, borderColor: colors.separator }]} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function CreditsSettingsPage({ session, onBack }: PageProps) {
+  const theme = useTheme();
   const { text } = usePreferences();
   const colors = useSettingsColors();
 
@@ -265,6 +310,7 @@ export function AppearanceSettingsPage({ onBack }: Omit<PageProps, 'session'>) {
           )),
         )}
       </SettingsSection>
+      <ComposeColorPicker />
     </SettingsPageChrome>
   );
 }
@@ -297,7 +343,7 @@ export function NotificationSettingsPage({ onBack }: Omit<PageProps, 'session'>)
           >
             <SettingsToggleRow
               icon="film"
-              tint={theme.spark}
+              tint={brand.spark}
               title={text('Génération terminée', 'Generation finished')}
               value={generationReadyNotifications}
               onValueChange={setGenerationReadyNotifications}
@@ -352,6 +398,32 @@ export function AboutSettingsPage({ onBack }: Omit<PageProps, 'session'>) {
 }
 
 const styles = StyleSheet.create({
+  colorBlock: {
+    alignItems: 'center',
+    gap: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 20,
+  },
+  swatches: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  swatchRing: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatch: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   footnote: {
     fontSize: 13,
     paddingHorizontal: 16,

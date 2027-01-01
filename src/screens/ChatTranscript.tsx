@@ -1,19 +1,28 @@
 import React, { useEffect, useRef } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
   type ScrollViewInstance,
 } from 'react-native';
+import { KeyboardChatScrollView } from 'react-native-keyboard-controller';
+import type { SharedValue } from 'react-native-reanimated';
 import type { ChatTurn } from '../chat/conversation';
+import { splitMatches } from '../chat/search';
 import { usePreferences } from '../preferences';
-import { chrome, theme } from '../theme';
+import { createThemedStyles, useTheme } from '../theme';
 
 type Props = {
   messages: ChatTurn[];
+  isLoading: boolean;
+  searchQuery: string;
+  /** Distance from the bottom of this list to the bottom of the screen. */
+  bottomOffset: number;
+  composerGrowth: SharedValue<number>;
+  activeMatchId?: string;
   isSending: boolean;
   chatError: string | null;
   suggestions: string[];
@@ -22,24 +31,43 @@ type Props = {
 
 export function ChatTranscript({
   messages,
+  isLoading,
+  searchQuery,
+  bottomOffset,
+  composerGrowth,
+  activeMatchId,
   isSending,
   chatError,
   suggestions,
   onBackgroundTap,
 }: Props) {
+  const theme = useTheme();
+  const styles = useStyles();
   const { text } = usePreferences();
   const scrollRef = useRef<ScrollViewInstance>(null);
+  const rowOffsets = useRef(new Map<string, number>());
 
   useEffect(() => {
     scrollRef.current?.scrollToEnd({ animated: true });
   }, [messages.length, isSending, chatError, suggestions.length]);
 
+  useEffect(() => {
+    const y = activeMatchId === undefined ? undefined : rowOffsets.current.get(activeMatchId);
+    if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(y - 24, 0), animated: true });
+  }, [activeMatchId]);
+
   return (
-    <ScrollView
+    <KeyboardChatScrollView
       ref={scrollRef}
       style={styles.root}
       contentContainerStyle={styles.content}
-      keyboardDismissMode="interactive"
+      // Messages rise with the keyboard, unless the user has scrolled up to read.
+      keyboardLiftBehavior="whenAtEnd"
+      offset={bottomOffset}
+      extraContentPadding={composerGrowth}
+      automaticallyAdjustContentInsets={false}
+      contentInsetAdjustmentBehavior="never"
+      keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
       keyboardShouldPersistTaps="handled"
     >
       <Pressable onPress={onBackgroundTap} accessibilityRole="none">
@@ -48,17 +76,35 @@ export function ChatTranscript({
           return (
             <View
               key={turn.id}
+              onLayout={(event) => rowOffsets.current.set(turn.id, event.nativeEvent.layout.y)}
               style={[styles.row, isUser ? styles.rowUser : styles.rowAssistant]}
               accessibilityLabel={isUser ? text('Vous', 'You') : 'Zyliad'}
             >
               {isUser ? <View style={styles.spacer} /> : null}
               <View style={[styles.bubble, isUser ? styles.userBubble : styles.assistantBubble]}>
-                <Text style={styles.bubbleText}>{turn.content}</Text>
+                <Text style={styles.bubbleText}>
+                  {searchQuery
+                    ? splitMatches(turn.content, searchQuery).map((part, index) =>
+                        part.match ? (
+                          <Text
+                            key={index}
+                            style={turn.id === activeMatchId ? styles.matchActive : styles.match}
+                          >
+                            {part.text}
+                          </Text>
+                        ) : (
+                          part.text
+                        ),
+                      )
+                    : turn.content}
+                </Text>
               </View>
               {isUser ? null : <View style={styles.spacer} />}
             </View>
           );
         })}
+
+        {isLoading ? <ActivityIndicator style={styles.loading} color={theme.placeholder} /> : null}
 
         {isSending ? (
           <View style={styles.sendingRow}>
@@ -79,11 +125,11 @@ export function ChatTranscript({
           </View>
         ) : null}
       </Pressable>
-    </ScrollView>
+    </KeyboardChatScrollView>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((theme) => StyleSheet.create({
   root: {
     flex: 1,
   },
@@ -113,17 +159,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: chrome.hairline,
+    borderColor: theme.hairline,
   },
   userBubble: {
     backgroundColor: theme.userBubble,
   },
   assistantBubble: {
-    backgroundColor: 'rgba(255,255,255,0.72)',
+    backgroundColor: theme.assistantBubble,
   },
   bubbleText: {
     fontSize: 17,
     color: theme.icon,
+  },
+  match: {
+    backgroundColor: theme.highlight,
+  },
+  matchActive: {
+    backgroundColor: theme.highlightActive,
+  },
+  loading: {
+    marginTop: 40,
   },
   sendingRow: {
     flexDirection: 'row',
@@ -137,7 +192,7 @@ const styles = StyleSheet.create({
   },
   error: {
     fontSize: 15,
-    color: 'rgba(220, 38, 38, 0.82)',
+    color: theme.error,
     paddingHorizontal: 4,
   },
   suggestions: {
@@ -145,13 +200,13 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   suggestionChip: {
-    backgroundColor: 'rgba(255,255,255,0.7)',
+    backgroundColor: theme.assistantBubble,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   suggestionText: {
     fontSize: 14,
-    color: chrome.sidebarRow,
+    color: theme.sidebarRow,
   },
-});
+}));

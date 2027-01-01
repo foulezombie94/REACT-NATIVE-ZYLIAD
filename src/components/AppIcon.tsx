@@ -1,0 +1,90 @@
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { SymbolView, type SFSymbol } from 'expo-symbols';
+import React from 'react';
+import { Platform, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+
+/**
+ * Icon name (Ionicons, used on Android and web) → SF Symbol used on iOS.
+ * `scale` shrinks symbols that fill their whole box, such as the cross and chevrons.
+ */
+const SYMBOLS = {
+  add: { sf: 'plus', scale: 0.85 },
+  'alert-circle-outline': { sf: 'exclamationmark.circle' },
+  'arrow-up': { sf: 'arrow.up', scale: 0.95 },
+  'camera-outline': { sf: 'camera' },
+  card: { sf: 'creditcard.fill' },
+  chatbubble: { sf: 'bubble.left.fill' },
+  'chatbubble-outline': { sf: 'bubble.left' },
+  checkmark: { sf: 'checkmark', scale: 0.85 },
+  'chevron-back': { sf: 'chevron.left', scale: 0.8 },
+  'chevron-down': { sf: 'chevron.down', scale: 0.8 },
+  'chevron-forward': { sf: 'chevron.right', scale: 0.8 },
+  'chevron-up': { sf: 'chevron.up', scale: 0.8 },
+  close: { sf: 'xmark', scale: 0.72 },
+  'close-circle': { sf: 'xmark.circle.fill' },
+  compass: { sf: 'location.north.circle.fill' },
+  'compass-outline': { sf: 'location.north.circle' },
+  contrast: { sf: 'circle.lefthalf.filled' },
+  'create-outline': { sf: 'square.and.pencil' },
+  'document-outline': { sf: 'doc' },
+  'ellipsis-horizontal': { sf: 'ellipsis', scale: 0.9 },
+  'eye-off-outline': { sf: 'eye.slash' },
+  'eye-outline': { sf: 'eye' },
+  film: { sf: 'film' },
+  folder: { sf: 'folder.fill' },
+  'folder-outline': { sf: 'folder' },
+  globe: { sf: 'globe' },
+  'globe-outline': { sf: 'globe' },
+  'images-outline': { sf: 'photo.on.rectangle' },
+  'information-circle': { sf: 'info.circle.fill' },
+  'leaf-outline': { sf: 'leaf' },
+  'lock-closed': { sf: 'lock.fill' },
+  menu: { sf: 'line.3.horizontal', scale: 0.9 },
+  'mic-outline': { sf: 'mic' },
+  notifications: { sf: 'bell.fill' },
+  'options-outline': { sf: 'slider.horizontal.3' },
+  'pencil-outline': { sf: 'pencil', scale: 0.9 },
+  person: { sf: 'person.fill' },
+  'person-circle': { sf: 'person.crop.circle.fill' },
+  'phone-portrait-outline': { sf: 'iphone.radiowaves.left.and.right' },
+  pin: { sf: 'pin.fill' },
+  'pin-outline': { sf: 'pin' },
+  search: { sf: 'magnifyingglass' },
+  'search-outline': { sf: 'magnifyingglass' },
+  'share-outline': { sf: 'square.and.arrow.up' },
+  'trash-outline': { sf: 'trash' },
+  waveform: { sf: 'waveform' },
+} as const satisfies Record<string, { sf: SFSymbol; scale?: number }>;
+
+export type AppIconName = keyof typeof SYMBOLS;
+
+type Props = {
+  name: AppIconName;
+  size: number;
+  color: string;
+  style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
+};
+
+export function AppIcon({ name, size, color, style, accessibilityLabel }: Props) {
+  if (Platform.OS === 'ios') {
+    const symbol: { sf: SFSymbol; scale?: number } = SYMBOLS[name];
+    return (
+      <View
+        style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style]}
+        accessible={accessibilityLabel !== undefined}
+        accessibilityLabel={accessibilityLabel}
+      >
+        <SymbolView name={symbol.sf} size={size * (symbol.scale ?? 1)} tintColor={color} weight="medium" />
+      </View>
+    );
+  }
+
+  const fontProps = { size, color, accessibilityLabel, style: style as StyleProp<TextStyle> };
+  // Ionicons has no waveform, and its pin reads as a needle.
+  return name === 'waveform' || name === 'pin' || name === 'pin-outline' ? (
+    <MaterialCommunityIcons name={name} {...fontProps} />
+  ) : (
+    <Ionicons name={name} {...fontProps} />
+  );
+}

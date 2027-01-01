@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useMemo } from 'react';
 import {
@@ -9,17 +8,16 @@ import {
   Text,
   TextInput,
   View,
-  useColorScheme,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePreferences } from '../../preferences';
-import { theme } from '../../theme';
-import type { AppAppearance } from '../../types';
+import { brand, useTheme } from '../../theme';
+import { AppIcon, type AppIconName } from '../../components/AppIcon';
 
 export const settingsIconTints = {
   profile: '#598CE2',
   credits: '#33AD73',
-  generation: theme.spark,
+  generation: brand.spark,
   language: '#337AF5',
   appearance: '#7366E6',
   notifications: '#F25252',
@@ -29,16 +27,14 @@ export const settingsIconTints = {
 } as const;
 
 export function useSettingsColors() {
-  const { appearance } = usePreferences();
-  const system = useColorScheme();
-  const scheme = useMemo(() => resolveScheme(appearance, system), [appearance, system]);
+  const theme = useTheme();
 
   return useMemo(() => {
-    const dark = scheme === 'dark';
+    const dark = theme.scheme === 'dark';
     return {
-      scheme,
-      background: dark ? '#000000' : theme.background,
-      card: dark ? '#1C1C1E' : theme.white,
+      scheme: theme.scheme,
+      background: theme.background,
+      card: theme.surface,
       separator: dark ? 'rgba(84,84,88,0.65)' : 'rgba(60,60,67,0.12)',
       label: dark ? '#FFFFFF' : '#000000',
       secondary: dark ? 'rgba(235,235,245,0.6)' : 'rgba(60,60,67,0.6)',
@@ -46,25 +42,19 @@ export function useSettingsColors() {
       sectionHeader: dark ? 'rgba(235,235,245,0.55)' : 'rgba(60,60,67,0.55)',
       destructive: '#FF3B30',
     };
-  }, [scheme]);
-}
-
-function resolveScheme(appearance: AppAppearance, system: 'light' | 'dark' | null | undefined) {
-  if (appearance === 'light') return 'light';
-  if (appearance === 'dark') return 'dark';
-  return system === 'dark' ? 'dark' : 'light';
+  }, [theme]);
 }
 
 export function SettingsIconTile({
   name,
   tint,
 }: {
-  name: keyof typeof Ionicons.glyphMap;
+  name: AppIconName;
   tint: string;
 }) {
   return (
     <View style={[styles.iconTile, { backgroundColor: tint }]}>
-      <Ionicons name={name} size={15} color="#FFFFFF" />
+      <AppIcon name={name} size={15} color="#FFFFFF" />
     </View>
   );
 }
@@ -103,7 +93,7 @@ export function SettingsNavRow({
   onPress,
   showChevron = true,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: AppIconName;
   tint: string;
   title: string;
   value?: string | null;
@@ -125,7 +115,7 @@ export function SettingsNavRow({
           </Text>
         ) : null}
         {showChevron ? (
-          <Ionicons name="chevron-forward" size={16} color={colors.tertiary} style={styles.chevron} />
+          <AppIcon name="chevron-forward" size={16} color={colors.tertiary} style={styles.chevron} />
         ) : null}
       </View>
     </Pressable>
@@ -139,7 +129,7 @@ export function SettingsToggleRow({
   value,
   onValueChange,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: AppIconName;
   tint: string;
   title: string;
   value: boolean;
@@ -162,8 +152,10 @@ export function SettingsToggleRow({
       <Switch
         value={value}
         onValueChange={handleChange}
-        trackColor={{ false: colors.separator, true: theme.spark }}
+        trackColor={{ false: colors.separator, true: brand.spark }}
         thumbColor="#FFFFFF"
+        // iOS switches default to the top of the row.
+        style={styles.switch}
       />
     </View>
   );
@@ -174,7 +166,7 @@ export function SettingsChoiceRow({ title, selected, onPress }: { title: string;
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.choiceRow, pressed && styles.rowPressed]}>
       <Text style={[styles.choiceTitle, { color: colors.label }]}>{title}</Text>
-      {selected ? <Ionicons name="checkmark" size={18} color={theme.spark} /> : <View style={styles.choiceSpacer} />}
+      {selected ? <AppIcon name="checkmark" size={18} color={brand.spark} /> : <View style={styles.choiceSpacer} />}
     </Pressable>
   );
 }
@@ -201,7 +193,7 @@ export function SettingsPageChrome({
             hitSlop={12}
             style={styles.backHit}
           >
-            <Ionicons name="chevron-back" size={26} color={theme.spark} />
+            <AppIcon name="chevron-back" size={26} color={brand.spark} />
           </Pressable>
         ) : (
           <View style={styles.backHit} />
@@ -253,6 +245,7 @@ export function SettingsField({
         multiline={multiline}
         editable={editable}
         placeholderTextColor={colors.tertiary}
+        keyboardAppearance={colors.scheme}
       />
     </View>
   );
@@ -293,7 +286,7 @@ export function SettingsPrimaryButton({
       <Text
         style={[
           styles.primaryButtonText,
-          destructive ? { color: colors.destructive } : { color: theme.spark },
+          destructive ? { color: colors.destructive } : { color: brand.spark },
           disabled && { opacity: 0.45 },
         ]}
       >
@@ -352,6 +345,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     gap: 12,
+  },
+  switch: {
+    alignSelf: 'center',
   },
   rowPressed: {
     opacity: 0.65,

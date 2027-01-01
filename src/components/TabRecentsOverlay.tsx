@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useConversation } from '../chat/conversation';
 import { tabNewItemTitle, tabRecentItems, tabTitle } from '../data/tabs';
 import { usePreferences } from '../preferences';
-import { chrome, theme } from '../theme';
+import { brand, createThemedStyles } from '../theme';
 import type { AppTab, TabRecentItem } from '../types';
 
 type Props = {
@@ -14,6 +14,7 @@ type Props = {
 };
 
 export function TabRecentsOverlay({ tab, onSelect, onNewItem, onDismiss }: Props) {
+  const styles = useStyles();
   const { text, language } = usePreferences();
   const conversation = useConversation();
   const items = tabRecentItems(tab, text, conversation.projects);
@@ -61,20 +62,20 @@ export function TabRecentsOverlay({ tab, onSelect, onNewItem, onDismiss }: Props
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((theme) => StyleSheet.create({
   root: {
     ...StyleSheet.absoluteFill,
     justifyContent: 'flex-end',
   },
   dim: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0,0,0,0.12)',
+    backgroundColor: theme.scrimSoft,
   },
   sheet: {
     marginHorizontal: 16,
     marginBottom: 86,
     borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.96)',
+    backgroundColor: theme.popover,
     shadowColor: '#000',
     shadowOpacity: 0.12,
     shadowRadius: 24,
@@ -85,7 +86,7 @@ const styles = StyleSheet.create({
   header: {
     fontSize: 13,
     fontWeight: '600',
-    color: chrome.sidebarMuted,
+    color: theme.sidebarMuted,
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 8,
@@ -95,21 +96,21 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   rowPressed: {
-    backgroundColor: 'rgba(0,0,0,0.04)',
+    backgroundColor: theme.pressed,
   },
   rowTitle: {
     fontSize: 16,
     fontWeight: '500',
-    color: chrome.sidebarRow,
+    color: theme.sidebarRow,
   },
   rowSubtitle: {
     fontSize: 13,
-    color: chrome.sidebarMuted,
+    color: theme.sidebarMuted,
     marginTop: 2,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(0,0,0,0.2)',
+    backgroundColor: theme.divider,
     opacity: 0.5,
     marginHorizontal: 0,
   },
@@ -120,6 +121,6 @@ const styles = StyleSheet.create({
   newLabel: {
     fontSize: 16,
     fontWeight: '600',
-    color: theme.spark,
+    color: brand.spark,
   },
-});
+}));

@@ -1,54 +1,53 @@
-import { BlurView } from 'expo-blur';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
-  LayoutAnimation,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
-  UIManager,
+  useWindowDimensions,
   View,
+  type TextInputInstance,
 } from 'react-native';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Animated, {
+  Easing,
+  interpolate,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { usePreferences } from '../preferences';
-import { theme } from '../theme';
+import { brand, createThemedStyles, useTheme } from '../theme';
+import { AppIcon } from './AppIcon';
 import { GlassCircleButton } from './GlassCircleButton';
 
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
+const INSET = 14;
+const GAP_BELOW = 12;
+const PILL_HEIGHT = 54;
+const PILL_FIELD_HEIGHT = 38;
+const LINE_HEIGHT = 24;
+const ACTIONS_HEIGHT = 44;
+const CONTROL_SIZE = 36;
+const PADDING = { top: 14, side: 12, bottom: 10, betweenRows: 14 } as const;
+const EXPANDED_CHROME = PADDING.top + PADDING.betweenRows + ACTIONS_HEIGHT + PADDING.bottom;
+
+/** Room the screen keeps free for the resting composer. It grows over the content, not into it. */
+export function composerRestingHeight(isConversationActive: boolean): number {
+  return (isConversationActive ? EXPANDED_CHROME + LINE_HEIGHT : PILL_HEIGHT) + GAP_BELOW;
 }
-
-const METRICS = {
-  screenInset: 14,
-  pillHeight: 54,
-  expandedCornerRadius: 28,
-  expandedHorizontalPadding: 12,
-  expandedTopPadding: 14,
-  expandedBottomPadding: 10,
-  controlSize: 36,
-  plusHitSize: 36,
-  iconSize: 18,
-  plusIconSize: 20,
-  rowSpacing: 8,
-} as const;
-
-const PALETTE = {
-  chipEffort: '#9E9C99',
-  voiceFill: '#1C1C1C',
-  hairline: 'rgba(0,0,0,0.06)',
-  shadow: 'rgba(0,0,0,0.10)',
-  controlGlassFill: 'rgba(255,255,255,0.55)',
-} as const;
 
 export type ComposerProps = {
   text: string;
   onChangeText: (value: string) => void;
-  focused: boolean;
-  onFocus: () => void;
-  onBlur: () => void;
-  placeholder?: string;
+  onFocus?: () => void;
   isConversationActive?: boolean;
   modelLabel?: string;
+  /** Receives how far the composer currently extends above its resting height. */
+  growth: SharedValue<number>;
   onSend?: () => void;
   onPlus?: () => void;
   onMic?: () => void;
@@ -56,199 +55,172 @@ export type ComposerProps = {
   onModel?: () => void;
 };
 
+/**
+ * Opening and closing is one continuous transition on the UI thread, driven by the keyboard itself.
+ * Both states share the same views, and focus is deliberately not React state: a render while the
+ * keyboard starts moving makes iOS drop animation frames.
+ */
 export function Composer({
   text,
   onChangeText,
-  focused,
   onFocus,
-  onBlur,
-  placeholder,
   isConversationActive = false,
   modelLabel,
+  growth,
   onSend,
   onPlus,
   onMic,
   onVoice,
   onModel,
 }: ComposerProps) {
+  const theme = useTheme();
+  const styles = useStyles();
   const { text: t } = usePreferences();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const inputRef = useRef<TextInputInstance>(null);
+  // Leaves room for the header and keyboard on small phones; longer text scrolls inside the field.
+  const maxFieldHeight = Math.min(Math.max(windowHeight * 0.22, 110), 220);
+  const inputWidth = windowWidth - 2 * (INSET + PADDING.side);
 
   const hasText = text.trim().length > 0;
-  const isExpanded = isConversationActive || focused || hasText;
+  const isEmpty = text.length === 0;
+  const placeholder = isConversationActive
+    ? t('Répondre à Zyliad', 'Reply to Zyliad')
+    : t('Discuter avec Zyliad', 'Chat with Zyliad');
 
-  const resolvedPlaceholder = useMemo(() => {
-    if (placeholder?.trim()) return placeholder;
-    return isConversationActive
-      ? t('Répondre à Zyliad', 'Reply to Zyliad')
-      : t('Discuter avec Zyliad', 'Chat with Zyliad');
-  }, [placeholder, isConversationActive, t]);
+  const keyboard = useReanimatedKeyboardAnimation();
+  /** Whether the keyboard on screen belongs to this field. */
+  const ownsKeyboard = useSharedValue(0);
+  /** Covers hardware keyboards, which never move the on-screen one. */
+  const focusFade = useSharedValue(0);
+  const active = useSharedValue(isConversationActive ? 1 : 0);
+  const inputHeight = useSharedValue(LINE_HEIGHT);
 
-  const resolvedModelLabel = modelLabel?.trim() ? modelLabel.trim() : 'Zyliad';
+  useEffect(() => {
+    active.set(withTiming(isConversationActive ? 1 : 0, { duration: 250 }));
+  }, [active, isConversationActive]);
 
-  const shapeStyle = isExpanded ? styles.shapeExpanded : styles.shapePill;
-
-  const notifyLayout = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.create(280, 'easeInEaseOut', 'opacity'));
-  };
-
-  const handleSend = () => {
-    if (!hasText) return;
-    onSend?.();
-  };
-
-  const surface = (
-    <View style={[styles.surface, shapeStyle]}>
-      {Platform.OS === 'ios' ? (
-        <BlurView intensity={55} tint="systemChromeMaterial" style={StyleSheet.absoluteFill} />
-      ) : null}
-      <View style={[styles.surfaceFill, shapeStyle]} />
-    </View>
+  const focus = useDerivedValue(() =>
+    Math.max(ownsKeyboard.get() * keyboard.progress.get(), focusFade.get()),
   );
+  const open = useDerivedValue(() => Math.max(focus.get(), active.get()));
+  const expandedField = useDerivedValue(() =>
+    interpolate(focus.get(), [0, 1], [LINE_HEIGHT, Math.min(inputHeight.get(), maxFieldHeight)]),
+  );
+  const shellHeight = useDerivedValue(() =>
+    interpolate(open.get(), [0, 1], [PILL_HEIGHT, EXPANDED_CHROME + expandedField.get()]),
+  );
+
+  const restingHeight = composerRestingHeight(isConversationActive) - GAP_BELOW;
+  useAnimatedReaction(
+    () => Math.max(shellHeight.get() - restingHeight, 0),
+    (value) => growth.set(value),
+  );
+
+  const shellStyle = useAnimatedStyle(() => ({ height: shellHeight.get() }));
+  const fieldStyle = useAnimatedStyle(() => ({
+    top: interpolate(open.get(), [0, 1], [(PILL_HEIGHT - PILL_FIELD_HEIGHT) / 2, PADDING.top]),
+    left: interpolate(open.get(), [0, 1], [46, PADDING.side]),
+    right: interpolate(open.get(), [0, 1], [86, PADDING.side]),
+    height: interpolate(open.get(), [0, 1], [PILL_FIELD_HEIGHT, expandedField.get()]),
+  }));
+  // Keeps the first line centered in the pill and at the top once expanded.
+  const lineStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: interpolate(open.get(), [0, 1], [(PILL_FIELD_HEIGHT - LINE_HEIGHT) / 2, 0]) }],
+  }));
+  const inputStyle = useAnimatedStyle(() => ({ opacity: focus.get() }));
+  const previewStyle = useAnimatedStyle(() => ({ opacity: isEmpty ? 1 : 1 - focus.get() }));
+  const actionsStyle = useAnimatedStyle(() => ({
+    bottom: interpolate(open.get(), [0, 1], [(PILL_HEIGHT - ACTIONS_HEIGHT) / 2, PADDING.bottom]),
+    paddingLeft: interpolate(open.get(), [0, 1], [4, PADDING.side]),
+    paddingRight: interpolate(open.get(), [0, 1], [9, PADDING.side]),
+  }));
+  const plusStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: interpolate(open.get(), [0, 1], [CONTROL_SIZE / ACTIONS_HEIGHT, 1]) }],
+  }));
+  const chipStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(open.get(), [0.4, 1], [0, 1], 'clamp'),
+  }));
 
   return (
     <View style={styles.screenInset}>
-      <Pressable
-        onPress={() => {
-          notifyLayout();
-          onFocus();
-        }}
-        style={[
-          styles.shell,
-          shapeStyle,
-          isExpanded ? styles.shellExpanded : styles.shellPill,
-          {
-            shadowRadius: isExpanded ? 20 : 18,
-            shadowOffset: { width: 0, height: isExpanded ? 8 : 6 },
-          },
-        ]}
-      >
-        {surface}
-        <View style={[styles.border, shapeStyle]} pointerEvents="none" />
+      <Animated.View style={[styles.shell, shellStyle]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => inputRef.current?.focus()} accessible={false} />
 
-        <View style={isExpanded ? styles.innerExpanded : styles.innerPill}>
-          <View style={styles.row}>
-            {!isExpanded ? <ComposerPlusButton filled={false} onPress={() => onPlus?.()} label={t('Ajouter', 'Add')} /> : null}
-
-            <TextInput
-              accessibilityLabel={resolvedPlaceholder}
-              nativeID="composer-field"
-              value={text}
-              onChangeText={onChangeText}
-              placeholder={resolvedPlaceholder}
-              placeholderTextColor={theme.placeholder}
-              style={[styles.field, isExpanded && styles.fieldExpanded]}
-              multiline
-              numberOfLines={isExpanded ? 6 : 1}
-              onFocus={() => {
-                notifyLayout();
-                onFocus();
-              }}
-              onBlur={onBlur}
-              returnKeyType="send"
-              blurOnSubmit={false}
-              onSubmitEditing={handleSend}
+        <Animated.View style={[styles.actions, actionsStyle]} pointerEvents="box-none">
+          <Animated.View style={plusStyle}>
+            <GlassCircleButton accessibilityLabel={t('Ajouter', 'Add')} onPress={() => onPlus?.()}>
+              <AppIcon name="add" size={24} color={theme.icon} />
+            </GlassCircleButton>
+          </Animated.View>
+          <Animated.View style={chipStyle}>
+            <ComposerModelChip label={modelLabel?.trim() || 'Zyliad'} onPress={() => onModel?.()} t={t} />
+          </Animated.View>
+          <View style={styles.spacer} pointerEvents="none" />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Dicter', 'Dictate')}
+            onPress={() => onMic?.()}
+            style={styles.control}
+          >
+            <AppIcon name="mic-outline" size={20} color={theme.icon} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={hasText ? t('Envoyer', 'Send') : t('Mode vocal', 'Voice mode')}
+            onPress={() => (hasText ? onSend?.() : onVoice?.())}
+            style={[styles.control, hasText ? styles.send : styles.voice]}
+          >
+            <AppIcon
+              name={hasText ? 'arrow-up' : 'waveform'}
+              size={18}
+              color={hasText ? brand.white : theme.voiceIcon}
             />
+          </Pressable>
+        </Animated.View>
 
-            {!isExpanded ? (
-              <>
-                <ComposerMicButton onPress={() => onMic?.()} label={t('Dicter', 'Dictate')} />
-                <ComposerTrailingButton
-                  hasText={hasText}
-                  onSend={handleSend}
-                  onVoice={() => onVoice?.()}
-                  sendLabel={t('Envoyer', 'Send')}
-                  voiceLabel={t('Mode vocal', 'Voice mode')}
-                />
-              </>
-            ) : null}
-          </View>
-
-          {isExpanded ? (
-            <View style={styles.expandedRow}>
-              <ComposerPlusButton filled onPress={() => onPlus?.()} label={t('Ajouter', 'Add')} />
-              <ComposerModelChip label={resolvedModelLabel} onPress={() => onModel?.()} t={t} />
-              <View style={styles.expandedSpacer} />
-              <ComposerMicButton onPress={() => onMic?.()} label={t('Dicter', 'Dictate')} />
-              <ComposerTrailingButton
-                hasText={hasText}
-                onSend={handleSend}
-                onVoice={() => onVoice?.()}
-                sendLabel={t('Envoyer', 'Send')}
-                voiceLabel={t('Mode vocal', 'Voice mode')}
+        {/* box-none: while the input is invisible, taps reach the Pressable behind, which focuses it. */}
+        <Animated.View style={[styles.field, fieldStyle]} pointerEvents="box-none">
+          <Animated.View style={lineStyle} pointerEvents="box-none">
+            <Animated.View style={inputStyle} pointerEvents="box-none">
+              <TextInput
+                ref={inputRef}
+                accessibilityLabel={placeholder}
+                value={text}
+                onChangeText={onChangeText}
+                // A fixed width: the text never re-wraps while the field around it animates.
+                style={[styles.input, { width: inputWidth, maxHeight: maxFieldHeight }]}
+                onLayout={(event) => inputHeight.set(Math.max(event.nativeEvent.layout.height, LINE_HEIGHT))}
+                multiline
+                onFocus={() => {
+                  ownsKeyboard.set(1);
+                  focusFade.set(withTiming(1, { duration: 250, easing: Easing.out(Easing.cubic) }));
+                  onFocus?.();
+                }}
+                onBlur={() => focusFade.set(withTiming(0, { duration: 160, easing: Easing.out(Easing.quad) }))}
+                keyboardAppearance={theme.scheme}
+                submitBehavior="newline"
               />
-            </View>
-          ) : null}
-        </View>
-      </Pressable>
+            </Animated.View>
+            {/* A multiline TextInput can't ellipsize, so one-line text goes through here. */}
+            <Animated.View
+              style={[styles.preview, previewStyle]}
+              pointerEvents="none"
+              aria-hidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <Text
+                style={[styles.previewText, isEmpty && styles.placeholderText]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {isEmpty ? placeholder : text.trim().replace(/\s+/g, ' ')}
+              </Text>
+            </Animated.View>
+          </Animated.View>
+        </Animated.View>
+      </Animated.View>
     </View>
-  );
-}
-
-function ComposerPlusButton({
-  filled,
-  onPress,
-  label,
-}: {
-  filled: boolean;
-  onPress: () => void;
-  label: string;
-}) {
-  if (filled) {
-    return (
-      <GlassCircleButton accessibilityLabel={label} onPress={onPress} style={styles.glassChip}>
-        <Text style={styles.plusGlyph}>+</Text>
-      </GlassCircleButton>
-    );
-  }
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={styles.plusHit}
-    >
-      <Text style={styles.plusGlyph}>+</Text>
-    </Pressable>
-  );
-}
-
-function ComposerMicButton({ onPress, label }: { onPress: () => void; label: string }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.controlHit}>
-      <MicIcon />
-    </Pressable>
-  );
-}
-
-function ComposerTrailingButton({
-  hasText,
-  onSend,
-  onVoice,
-  sendLabel,
-  voiceLabel,
-}: {
-  hasText: boolean;
-  onSend: () => void;
-  onVoice: () => void;
-  sendLabel: string;
-  voiceLabel: string;
-}) {
-  if (hasText) {
-    return (
-      <Pressable accessibilityRole="button" accessibilityLabel={sendLabel} onPress={onSend} style={styles.controlHit}>
-        <View style={styles.sendCircle}>
-          <Text style={styles.sendArrow}>↑</Text>
-        </View>
-      </Pressable>
-    );
-  }
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={voiceLabel} onPress={onVoice} style={styles.controlHit}>
-      <View style={styles.voiceCircle}>
-        <WaveformGlyph />
-      </View>
-    </Pressable>
   );
 }
 
@@ -261,23 +233,20 @@ function ComposerModelChip({
   onPress: () => void;
   t: (french: string, english: string) => string;
 }) {
+  const styles = useStyles();
   const parts = useMemo(() => parseModelLabel(label), [label]);
   const effortLabel = parts.effort ? localizeEffort(parts.effort, t) : null;
-  const accessibility = t(
-    `Modèle ${effortLabel ? `${parts.name} ${effortLabel}` : parts.name}`,
-    `Model ${effortLabel ? `${parts.name} ${effortLabel}` : parts.name}`,
-  );
+  const fullName = effortLabel ? `${parts.name} ${effortLabel}` : parts.name;
 
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibility} onPress={onPress} style={styles.modelChip}>
-      {Platform.OS === 'ios' ? (
-        <BlurView intensity={40} tint="systemChromeMaterial" style={StyleSheet.absoluteFill} />
-      ) : null}
-      <View style={styles.modelChipFill} />
-      <View style={styles.modelChipContent}>
-        <Text style={styles.modelName}>{parts.name}</Text>
-        {effortLabel ? <Text style={styles.modelEffort}>{effortLabel}</Text> : null}
-      </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t(`Modèle ${fullName}`, `Model ${fullName}`)}
+      onPress={onPress}
+      style={styles.modelChip}
+    >
+      <Text style={styles.modelName}>{parts.name}</Text>
+      {effortLabel ? <Text style={styles.modelEffort}>{effortLabel}</Text> : null}
     </Pressable>
   );
 }
@@ -307,172 +276,83 @@ function localizeEffort(effort: string, t: (french: string, english: string) => 
   }
 }
 
-function MicIcon() {
-  return (
-    <View style={styles.micBody}>
-      <View style={styles.micHead} />
-      <View style={styles.micStem} />
-      <View style={styles.micBase} />
-    </View>
-  );
-}
-
-function WaveformGlyph() {
-  const heights = [7, 13, 18, 11, 8];
-  return (
-    <View style={styles.waveRow}>
-      {heights.map((h, i) => (
-        <View key={i} style={[styles.waveBar, { height: h }]} />
-      ))}
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((theme) => StyleSheet.create({
   screenInset: {
-    paddingHorizontal: METRICS.screenInset,
-    paddingBottom: 8,
+    paddingHorizontal: INSET,
+    paddingBottom: GAP_BELOW,
   },
   shell: {
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
+    borderRadius: PILL_HEIGHT / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: theme.hairline,
+    backgroundColor: theme.surface,
+    boxShadow: `0px 4px 16px ${theme.composerShadow}`,
   },
-  shellPill: {
-    minHeight: METRICS.pillHeight,
-    justifyContent: 'center',
-  },
-  shellExpanded: {
-    paddingTop: METRICS.expandedTopPadding,
-    paddingBottom: METRICS.expandedBottomPadding,
-    paddingHorizontal: METRICS.expandedHorizontalPadding,
-  },
-  shapePill: {
-    borderRadius: METRICS.pillHeight / 2,
-  },
-  shapeExpanded: {
-    borderRadius: METRICS.expandedCornerRadius,
-  },
-  surface: {
-    ...StyleSheet.absoluteFill,
-    overflow: 'hidden',
-  },
-  surfaceFill: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: theme.composerFill,
-  },
-  border: {
-    ...StyleSheet.absoluteFill,
-    borderWidth: 0.5,
-    borderColor: PALETTE.hairline,
-  },
-  innerPill: {
-    paddingLeft: 6,
-    paddingRight: 8,
-    justifyContent: 'center',
-    minHeight: METRICS.pillHeight,
-  },
-  innerExpanded: {
-    gap: 14,
-  },
-  row: {
+  actions: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: ACTIONS_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
   },
+  spacer: {
+    flex: 1,
+  },
+  control: {
+    width: CONTROL_SIZE,
+    height: CONTROL_SIZE,
+    borderRadius: CONTROL_SIZE / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  send: {
+    backgroundColor: brand.spark,
+  },
+  voice: {
+    backgroundColor: theme.voiceFill,
+  },
   field: {
-    flex: 1,
+    position: 'absolute',
+    overflow: 'hidden',
+  },
+  input: {
     fontSize: 17,
+    lineHeight: 22,
     color: theme.icon,
-    paddingVertical: Platform.OS === 'ios' ? 10 : 8,
-    paddingHorizontal: 2,
-    maxHeight: 22,
-  },
-  fieldExpanded: {
-    maxHeight: 140,
+    minHeight: LINE_HEIGHT,
+    paddingTop: 0,
+    paddingBottom: 0,
     paddingHorizontal: 8,
-    paddingVertical: 0,
+    textAlignVertical: 'top',
+    // Browsers don't auto-grow a textarea; iOS and Android do it natively.
+    ...Platform.select({ web: { fieldSizing: 'content', outlineStyle: 'none' } as object, default: {} }),
   },
-  expandedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: METRICS.rowSpacing,
+  preview: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 8,
   },
-  expandedSpacer: {
-    flex: 1,
-    minWidth: 8,
-  },
-  plusHit: {
-    width: METRICS.plusHitSize,
-    height: METRICS.plusHitSize,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  plusGlyph: {
-    fontSize: METRICS.plusIconSize,
-    fontWeight: '500',
+  previewText: {
+    fontSize: 17,
+    lineHeight: 22,
     color: theme.icon,
-    lineHeight: METRICS.plusIconSize + 2,
   },
-  glassChip: {
-    width: 44,
-    height: 44,
-  },
-  controlHit: {
-    width: METRICS.controlSize,
-    height: METRICS.controlSize,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendCircle: {
-    width: METRICS.controlSize,
-    height: METRICS.controlSize,
-    borderRadius: METRICS.controlSize / 2,
-    backgroundColor: theme.send,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendArrow: {
-    color: theme.white,
-    fontSize: 16,
-    fontWeight: '600',
-    marginTop: -1,
-  },
-  voiceCircle: {
-    width: METRICS.controlSize,
-    height: METRICS.controlSize,
-    borderRadius: METRICS.controlSize / 2,
-    backgroundColor: PALETTE.voiceFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  waveRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2.1,
-  },
-  waveBar: {
-    width: 2.3,
-    borderRadius: 1.15,
-    backgroundColor: theme.white,
+  placeholderText: {
+    color: theme.placeholder,
   },
   modelChip: {
-    overflow: 'hidden',
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.55)',
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-  },
-  modelChipFill: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: PALETTE.controlGlassFill,
-  },
-  modelChipContent: {
+    height: ACTIONS_HEIGHT,
+    marginLeft: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    paddingHorizontal: 14,
+    borderRadius: ACTIONS_HEIGHT / 2,
+    backgroundColor: theme.chipFill,
   },
   modelName: {
     fontSize: 14,
@@ -481,33 +361,6 @@ const styles = StyleSheet.create({
   },
   modelEffort: {
     fontSize: 14,
-    fontWeight: '400',
-    color: PALETTE.chipEffort,
+    color: theme.placeholder,
   },
-  micBody: {
-    width: 12,
-    height: 16,
-    alignItems: 'center',
-  },
-  micHead: {
-    width: 8,
-    height: 11,
-    borderRadius: 4,
-    borderWidth: 1.4,
-    borderColor: theme.icon,
-    backgroundColor: 'transparent',
-  },
-  micStem: {
-    width: 1.4,
-    height: 3,
-    backgroundColor: theme.icon,
-    marginTop: 1,
-  },
-  micBase: {
-    width: 10,
-    height: 1.4,
-    borderRadius: 1,
-    backgroundColor: theme.icon,
-    marginTop: 1,
-  },
-});
+}));

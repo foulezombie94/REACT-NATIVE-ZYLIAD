@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { zyliadAPI } from '../api/session';
 import { ZyliadAPIError } from '../api/models';
 import type { ZyliadAskMessage, ZyliadProject } from '../types';
+import { addMessage, createChat, fetchMessages } from './savedChats';
 
 export type ChatTurn = {
   id: string;
@@ -10,6 +11,9 @@ export type ChatTurn = {
 };
 
 export type ConversationSnapshot = {
+  /** Database id, or null until the first message has been saved. */
+  chatId: string | null;
+  isLoadingMessages: boolean;
   messages: ChatTurn[];
   isSending: boolean;
   chatError: string | null;
@@ -24,7 +28,12 @@ type TextFn = (french: string, english: string) => string;
 
 const listeners = new Set<() => void>();
 
+/** Changes whenever another conversation is shown, so late replies never land in the wrong one. */
+let conversationKey = 0;
+
 let snapshot: ConversationSnapshot = {
+  chatId: null,
+  isLoadingMessages: false,
   messages: [],
   isSending: false,
   chatError: null,
@@ -60,16 +69,40 @@ function newId() {
 }
 
 export function isConversationActive(state: ConversationSnapshot = snapshot): boolean {
-  return state.messages.length > 0 || state.chatError != null || state.isSending;
+  return state.messages.length > 0 || state.chatError != null || state.isSending || state.isLoadingMessages;
 }
 
 export function clearConversation() {
+  conversationKey += 1;
   patch({
+    chatId: null,
+    isLoadingMessages: false,
     messages: [],
     chatError: null,
     suggestions: [],
     isSending: false,
   });
+}
+
+export async function openConversation(id: string, text: TextFn): Promise<void> {
+  clearConversation();
+  const key = conversationKey;
+  patch({ isLoadingMessages: true });
+  try {
+    const messages = await fetchMessages(id);
+    if (key !== conversationKey) return;
+    patch({
+      chatId: id,
+      messages: messages.map((message) => ({ id: newId(), ...message })),
+      isLoadingMessages: false,
+    });
+  } catch {
+    if (key !== conversationKey) return;
+    patch({
+      chatError: text('Impossible d’ouvrir cette discussion. Réessayez.', 'Could not open this chat. Try again.'),
+      isLoadingMessages: false,
+    });
+  }
 }
 
 export function apiErrorMessage(error: unknown, fallback: string): string {
@@ -91,7 +124,7 @@ export async function sendChat(
   isSignedIn: boolean,
 ): Promise<boolean> {
   const content = raw.trim();
-  if (!content || snapshot.isSending) return false;
+  if (!content || snapshot.isSending || snapshot.isLoadingMessages) return false;
 
   if (!isSignedIn) {
     patch({
@@ -103,6 +136,7 @@ export async function sendChat(
     return false;
   }
 
+  const key = conversationKey;
   const userTurn: ChatTurn = { id: newId(), role: 'user', content };
   const messages = [...snapshot.messages, userTurn];
   patch({
@@ -117,23 +151,54 @@ export async function sendChat(
     content: turn.content,
   }));
 
+  const savedQuestion = saveQuestion(snapshot.chatId, content, key);
+  let update: Partial<ConversationSnapshot>;
+  let saved: boolean;
+
   try {
     const result = await zyliadAPI.ask(history, locale);
-    patch({
-      messages: [...snapshot.messages, { id: newId(), role: 'assistant', content: result.reply }],
+    saved = await settled(
+      savedQuestion.then((id) => addMessage(id, { role: 'assistant', content: result.reply })),
+    );
+    update = {
+      messages: [...messages, { id: newId(), role: 'assistant', content: result.reply }],
       suggestions: result.suggestions,
-      isSending: false,
-    });
-    return true;
+    };
   } catch (error) {
-    patch({
+    saved = await settled(savedQuestion);
+    update = {
       chatError: apiErrorMessage(
         error,
         text('Impossible d’obtenir une réponse.', 'Could not get a reply.'),
       ),
-      isSending: false,
-    });
+    };
+  }
+
+  // Another conversation is on screen now; this one is already in the database.
+  if (key !== conversationKey) return true;
+  patch({
+    isSending: false,
+    ...(saved
+      ? null
+      : { chatError: text('Cette discussion n’a pas pu être enregistrée.', 'This chat could not be saved.') }),
+    ...update,
+  });
+  return true;
+}
+
+async function saveQuestion(chatId: string | null, content: string, key: number): Promise<string> {
+  const id = chatId ?? (await createChat(content));
+  if (key === conversationKey && snapshot.chatId !== id) patch({ chatId: id });
+  await addMessage(id, { role: 'user', content });
+  return id;
+}
+
+async function settled(work: Promise<unknown>): Promise<boolean> {
+  try {
+    await work;
     return true;
+  } catch {
+    return false;
   }
 }
 

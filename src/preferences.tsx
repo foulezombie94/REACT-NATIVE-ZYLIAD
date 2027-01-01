@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { DEFAULT_COMPOSE_COLOR } from './data/avatar';
 import type { AppAppearance, AppLanguage, VideoFormat } from './types';
 
 const KEYS = {
@@ -12,6 +13,8 @@ const KEYS = {
   duration: 'zyliad.duration',
   nickname: 'zyliad.nickname',
   instructions: 'zyliad.instructions',
+  avatarColor: 'zyliad.avatarColor',
+  composeColor: 'zyliad.composeColor',
 } as const;
 
 type PreferencesState = {
@@ -24,6 +27,9 @@ type PreferencesState = {
   defaultDuration: number;
   nickname: string;
   instructions: string;
+  /** null until the user picks one; the avatar then derives it from the initials. */
+  avatarColor: string | null;
+  composeColor: string;
   ready: boolean;
   text: (french: string, english: string) => string;
   setLanguage: (value: AppLanguage) => void;
@@ -35,6 +41,8 @@ type PreferencesState = {
   setDefaultDuration: (value: number) => void;
   setNickname: (value: string) => void;
   setInstructions: (value: string) => void;
+  setAvatarColor: (value: string) => void;
+  setComposeColor: (value: string) => void;
 };
 
 const PreferencesContext = createContext<PreferencesState | null>(null);
@@ -49,6 +57,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   const [defaultDuration, setDefaultDurationState] = useState(30);
   const [nickname, setNicknameState] = useState('');
   const [instructions, setInstructionsState] = useState('');
+  const [avatarColor, setAvatarColorState] = useState<string | null>(null);
+  const [composeColor, setComposeColorState] = useState<string>(DEFAULT_COMPOSE_COLOR);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -72,6 +82,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       if ([18, 24, 30, 48, 60].includes(duration)) setDefaultDurationState(duration);
       if (map[KEYS.nickname] != null) setNicknameState(map[KEYS.nickname] ?? '');
       if (map[KEYS.instructions] != null) setInstructionsState(map[KEYS.instructions] ?? '');
+      if (map[KEYS.avatarColor]) setAvatarColorState(map[KEYS.avatarColor]);
+      setComposeColorState(map[KEYS.composeColor] ?? DEFAULT_COMPOSE_COLOR);
       setReady(true);
     })();
   }, []);
@@ -91,6 +103,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       defaultDuration,
       nickname,
       instructions,
+      avatarColor,
+      composeColor,
       ready,
       text: (french, english) => (language === 'fr' ? french : english),
       setLanguage: (next) => {
@@ -129,6 +143,14 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         setInstructionsState(next);
         persist(KEYS.instructions, next);
       },
+      setAvatarColor: (next) => {
+        setAvatarColorState(next);
+        persist(KEYS.avatarColor, next);
+      },
+      setComposeColor: (next) => {
+        setComposeColorState(next);
+        persist(KEYS.composeColor, next);
+      },
     }),
     [
       language,
@@ -140,6 +162,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       defaultDuration,
       nickname,
       instructions,
+      avatarColor,
+      composeColor,
       ready,
     ],
   );

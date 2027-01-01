@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Animated,
+  BackHandler,
+  Easing,
   LayoutAnimation,
-  Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -11,7 +14,8 @@ import {
   View,
 } from 'react-native';
 import { usePreferences } from '../preferences';
-import { theme } from '../theme';
+import { brand, createThemedStyles, useTheme } from '../theme';
+import { AppIcon, type AppIconName } from './AppIcon';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -27,11 +31,15 @@ type ChatStyle = 'normal' | 'learning' | 'concise' | 'explanatory' | 'formal';
 
 const STYLE_OPTIONS: ChatStyle[] = ['normal', 'learning', 'concise', 'explanatory', 'formal'];
 
-const SHEET_BG = '#F9F9F8';
-const TILE_BG = '#ECEBE9';
 const TOGGLE_BLUE = '#3380F5';
 
+/**
+ * Popup above the composer. It fills its parent, whose bottom edge is the top of the composer, so it
+ * follows the composer when that grows or moves with the keyboard.
+ */
 export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
+  const theme = useTheme();
+  const styles = useStyles();
   const { text: t } = usePreferences();
   const [page, setPage] = useState<Page>('root');
   const [webSearchOn, setWebSearchOn] = useState(true);
@@ -41,14 +49,43 @@ export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
     LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
   };
 
-  const headerLeadingAction = () => {
+  const [progress] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    Animated.spring(progress, {
+      toValue: 1,
+      useNativeDriver: true,
+      damping: 22,
+      stiffness: 320,
+      mass: 0.8,
+    }).start();
+  }, [progress]);
+
+  const close = useCallback(() => {
+    Animated.timing(progress, {
+      toValue: 0,
+      duration: 120,
+      easing: Easing.in(Easing.quad),
+      useNativeDriver: true,
+    }).start(onClose);
+  }, [onClose, progress]);
+
+  const back = useCallback(() => {
     if (page === 'style') {
-      animate();
+      LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
       setPage('root');
     } else {
-      onClose();
+      close();
     }
-  };
+  }, [close, page]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      back();
+      return true;
+    });
+    return () => sub.remove();
+  }, [back]);
 
   const pickStyle = (option: ChatStyle) => {
     setStyle(option);
@@ -56,33 +93,39 @@ export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
     setPage('root');
   };
 
-  const onAttachmentPress = () => {
-    onClose();
-  };
+  const onAttachmentPress = close;
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <Pressable style={styles.dim} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('Fermer', 'Close')} />
-
-        <View style={styles.sheet}>
-          <View style={styles.grabber} />
-
-          <View style={styles.header}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={page === 'root' ? t('Fermer', 'Close') : t('Retour', 'Back')}
-              onPress={headerLeadingAction}
-              style={styles.headerButton}
-            >
-              <Text style={styles.headerButtonGlyph}>{page === 'root' ? '✕' : '‹'}</Text>
-            </Pressable>
-            <Text style={styles.headerTitle}>
-              {page === 'root' ? t('Ajouter à la discussion', 'Add to Chat') : t('Choisir un style', 'Choose style')}
-            </Text>
-          </View>
-
-          <View style={styles.content}>
+    <View style={styles.overlay}>
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={close}
+        accessibilityRole="button"
+        accessibilityLabel={t('Fermer', 'Close')}
+      />
+      <Animated.View
+        style={[
+          styles.popup,
+          {
+            opacity: progress,
+            transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }],
+          },
+        ]}
+      >
+        <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+            {page === 'style' ? (
+              <View style={styles.header}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('Retour', 'Back')}
+                  onPress={back}
+                  style={styles.headerButton}
+                >
+                  <AppIcon name="chevron-back" size={20} color={theme.icon} />
+                </Pressable>
+                <Text style={styles.headerTitle}>{t('Choisir un style', 'Choose style')}</Text>
+              </View>
+            ) : null}
             {page === 'root' ? (
               <View style={styles.rootPage}>
                 <View style={styles.tilesRow}>
@@ -100,8 +143,10 @@ export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
                       accessibilityLabel={t('Recherche web', 'Web search')}
                       value={webSearchOn}
                       onValueChange={setWebSearchOn}
-                      trackColor={{ false: '#D1D0CE', true: TOGGLE_BLUE }}
-                      thumbColor={theme.white}
+                      trackColor={{ false: theme.toggleOff, true: TOGGLE_BLUE }}
+                      thumbColor={brand.white}
+                      // iOS switches default to the top of the row.
+                      style={styles.switch}
                     />
                   </View>
 
@@ -119,7 +164,7 @@ export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
                     <Text style={styles.rowLabel}>{t('Choisir un style', 'Choose style')}</Text>
                     <View style={styles.rowSpacer} />
                     <Text style={styles.rowValue}>{styleTitle(style, t)}</Text>
-                    <Text style={styles.chevron}>›</Text>
+                    <AppIcon name="chevron-forward" size={16} color={theme.placeholder} />
                   </Pressable>
                 </View>
               </View>
@@ -132,17 +177,16 @@ export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
                         <Text style={styles.styleTitle}>{styleTitle(option, t)}</Text>
                         <Text style={styles.styleSubtitle}>{styleSubtitle(option, t)}</Text>
                       </View>
-                      {style === option ? <Text style={styles.check}>✓</Text> : null}
+                      {style === option ? <AppIcon name="checkmark" size={18} color={TOGGLE_BLUE} /> : null}
                     </Pressable>
                     {index < STYLE_OPTIONS.length - 1 ? <View style={styles.styleDivider} /> : null}
                   </View>
                 ))}
               </View>
             )}
-          </View>
-        </View>
-      </View>
-    </Modal>
+        </ScrollView>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -155,6 +199,7 @@ function AttachmentTile({
   glyph: 'camera' | 'photo' | 'doc';
   onPress: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={styles.tile}>
       <RowIcon glyph={glyph} large />
@@ -163,137 +208,21 @@ function AttachmentTile({
   );
 }
 
+const ROW_ICONS: Record<'camera' | 'photo' | 'doc' | 'globe' | 'leaf', AppIconName> = {
+  camera: 'camera-outline',
+  photo: 'images-outline',
+  doc: 'document-outline',
+  globe: 'globe-outline',
+  leaf: 'leaf-outline',
+};
+
 function RowIcon({ glyph, large }: { glyph: 'camera' | 'photo' | 'doc' | 'globe' | 'leaf'; large?: boolean }) {
-  const size = large ? 22 : 17;
+  const theme = useTheme();
+  const styles = useStyles();
   return (
     <View style={[styles.rowIconSlot, large && styles.rowIconSlotLarge]}>
-      {glyph === 'camera' ? <CameraGlyph size={size} /> : null}
-      {glyph === 'photo' ? <PhotoGlyph size={size} /> : null}
-      {glyph === 'doc' ? <DocGlyph size={size} /> : null}
-      {glyph === 'globe' ? <GlobeGlyph size={size} /> : null}
-      {glyph === 'leaf' ? <LeafGlyph size={size} /> : null}
+      <AppIcon name={ROW_ICONS[glyph]} size={large ? 24 : 20} color={theme.icon} />
     </View>
-  );
-}
-
-function CameraGlyph({ size }: { size: number }) {
-  return (
-    <View style={{ width: size + 4, height: size + 2, alignItems: 'center', justifyContent: 'center' }}>
-      <View
-        style={{
-          width: size + 2,
-          height: size * 0.72,
-          borderRadius: 3,
-          borderWidth: 1.5,
-          borderColor: theme.icon,
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          top: size * 0.18,
-          width: size * 0.35,
-          height: size * 0.22,
-          borderRadius: 2,
-          borderWidth: 1.5,
-          borderColor: theme.icon,
-        }}
-      />
-    </View>
-  );
-}
-
-function PhotoGlyph({ size }: { size: number }) {
-  return (
-    <View
-      style={{
-        width: size + 2,
-        height: size,
-        borderRadius: 3,
-        borderWidth: 1.5,
-        borderColor: theme.icon,
-        overflow: 'hidden',
-      }}
-    >
-      <View
-        style={{
-          position: 'absolute',
-          bottom: -2,
-          left: -2,
-          width: size * 0.55,
-          height: size * 0.55,
-          borderRadius: size,
-          backgroundColor: theme.icon,
-          opacity: 0.85,
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          top: 3,
-          right: 4,
-          width: size * 0.2,
-          height: size * 0.2,
-          borderRadius: size,
-          backgroundColor: theme.icon,
-        }}
-      />
-    </View>
-  );
-}
-
-function DocGlyph({ size }: { size: number }) {
-  return (
-    <View style={{ width: size * 0.75, height: size + 2, borderWidth: 1.5, borderColor: theme.icon, borderRadius: 2 }}>
-      <View style={{ marginTop: size * 0.28, marginHorizontal: 4, height: 1.5, backgroundColor: theme.icon }} />
-      <View style={{ marginTop: 3, marginHorizontal: 4, height: 1.5, backgroundColor: theme.icon, opacity: 0.7 }} />
-    </View>
-  );
-}
-
-function GlobeGlyph({ size }: { size: number }) {
-  return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        borderWidth: 1.4,
-        borderColor: theme.icon,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <View style={{ width: 1.2, height: size * 0.65, backgroundColor: theme.icon }} />
-      <View
-        style={{
-          position: 'absolute',
-          width: size * 0.55,
-          height: size * 0.32,
-          borderRadius: size,
-          borderWidth: 1.2,
-          borderColor: theme.icon,
-        }}
-      />
-    </View>
-  );
-}
-
-function LeafGlyph({ size }: { size: number }) {
-  return (
-    <View
-      style={{
-        width: size * 0.72,
-        height: size,
-        borderTopLeftRadius: size,
-        borderTopRightRadius: size,
-        borderBottomLeftRadius: 2,
-        borderBottomRightRadius: size * 0.55,
-        borderWidth: 1.4,
-        borderColor: theme.icon,
-        transform: [{ rotate: '-28deg' }],
-      }}
-    />
   );
 }
 
@@ -330,61 +259,41 @@ function styleSubtitle(style: ChatStyle, t: (french: string, english: string) =>
   }
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((theme) => StyleSheet.create({
   overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  dim: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0,0,0,0.28)',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 10,
   },
-  sheet: {
-    backgroundColor: SHEET_BG,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingBottom: Platform.select({ ios: 28, default: 20 }),
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: -4 },
-    elevation: 16,
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 36,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(0,0,0,0.18)',
-    marginTop: 8,
-    marginBottom: 6,
+  popup: {
+    alignSelf: 'flex-start',
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '100%',
+    borderRadius: 26,
+    backgroundColor: theme.sheet,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: theme.hairline,
+    boxShadow: '0px 10px 32px rgba(0,0,0,0.18)',
+    transformOrigin: 'bottom left',
   },
   header: {
     minHeight: 36,
     justifyContent: 'center',
-    paddingHorizontal: 16,
-    marginBottom: 14,
+    marginBottom: 10,
   },
   headerButton: {
     position: 'absolute',
-    left: 16,
+    left: 0,
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: theme.white,
+    backgroundColor: theme.neutralFill,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
     zIndex: 1,
-  },
-  headerButtonGlyph: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: theme.icon,
-    marginTop: -1,
   },
   headerTitle: {
     textAlign: 'center',
@@ -393,11 +302,10 @@ const styles = StyleSheet.create({
     color: theme.icon,
   },
   content: {
-    paddingHorizontal: 16,
-    paddingBottom: 18,
+    padding: 12,
   },
   rootPage: {
-    gap: 14,
+    gap: 10,
   },
   tilesRow: {
     flexDirection: 'row',
@@ -407,7 +315,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 92,
     borderRadius: 18,
-    backgroundColor: TILE_BG,
+    backgroundColor: theme.tile,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
@@ -419,7 +327,7 @@ const styles = StyleSheet.create({
   },
   card: {
     borderRadius: 18,
-    backgroundColor: theme.white,
+    backgroundColor: theme.surface,
     overflow: 'hidden',
   },
   cardRow: {
@@ -444,15 +352,12 @@ const styles = StyleSheet.create({
   rowSpacer: {
     flex: 1,
   },
+  switch: {
+    alignSelf: 'center',
+  },
   rowValue: {
     fontSize: 17,
     color: theme.placeholder,
-  },
-  chevron: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: theme.placeholder,
-    marginLeft: 4,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
@@ -461,7 +366,7 @@ const styles = StyleSheet.create({
   },
   stylePage: {
     borderRadius: 18,
-    backgroundColor: theme.white,
+    backgroundColor: theme.surface,
     paddingHorizontal: 4,
     paddingVertical: 4,
   },
@@ -485,14 +390,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: theme.placeholder,
   },
-  check: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: TOGGLE_BLUE,
-    marginTop: 2,
-  },
   styleDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: theme.hairline,
   },
-});
+}));

@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,6 +25,7 @@ import {
   withDividers,
 } from './settings/SettingsUi';
 import { useBindSessionPreferences, useSession } from '../api/session';
+import { AppIcon } from '../components/AppIcon';
 
 export type SettingsRoute =
   | 'profile'
@@ -39,9 +39,10 @@ export type SettingsRoute =
 
 export type SettingsScreenProps = {
   onClose: () => void;
+  onSignIn: () => void;
 };
 
-export function SettingsScreen({ onClose }: SettingsScreenProps) {
+export function SettingsScreen({ onClose, onSignIn }: SettingsScreenProps) {
   useBindSessionPreferences();
   const session = useSession();
   const preferences = usePreferences();
@@ -88,7 +89,7 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
     const pageProps = { session, onBack: pop };
     switch (currentRoute) {
       case 'profile':
-        return <ProfileSettingsPage {...pageProps} />;
+        return <ProfileSettingsPage {...pageProps} onSignIn={onSignIn} />;
       case 'credits':
         return <CreditsSettingsPage {...pageProps} />;
       case 'generation':
@@ -110,8 +111,12 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Text style={[styles.largeTitle, { color: colors.label }]}>{text('Paramètres', 'Settings')}</Text>
-        <GlassCircleButton accessibilityLabel={text('Fermer', 'Close')} onPress={onClose} style={styles.close}>
-          <Ionicons name="close" size={20} color={colors.label} />
+        <GlassCircleButton
+          accessibilityLabel={text('Fermer', 'Close')}
+          onPress={onClose}
+          style={styles.close}
+        >
+          <AppIcon name="close" size={24} color={colors.label} />
         </GlassCircleButton>
       </View>
 
@@ -213,7 +218,7 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
               if (session.isSignedIn) {
                 void session.signOut();
               } else {
-                push('profile');
+                onSignIn();
               }
             }}
           />

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import { theme } from '../theme';
+import { brand } from '../theme';
 
 const serifFamily = Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' });
 
@@ -28,6 +28,6 @@ const styles = StyleSheet.create({
   mark: {
     fontFamily: serifFamily,
     fontWeight: '400',
-    color: theme.spark,
+    color: brand.spark,
   },
 });

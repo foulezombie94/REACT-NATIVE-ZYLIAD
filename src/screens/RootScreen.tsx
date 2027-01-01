@@ -1,102 +1,125 @@
 import * as Haptics from 'expo-haptics';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Animated,
+  Alert,
   Keyboard,
   Modal,
+  Platform,
   Pressable,
+  Share,
   StyleSheet,
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { GestureDetector } from 'react-native-gesture-handler';
+import {
+  KeyboardEvents,
+  KeyboardStickyView,
+  useReanimatedKeyboardAnimation,
+} from 'react-native-keyboard-controller';
+import Animated, {
+  interpolate,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '../api/session';
 import { clearConversation, refreshProjects, sendChat, useConversation } from '../chat/conversation';
+import { deleteChat, editChat, refreshChats, setChatAccount, useSavedChats } from '../chat/savedChats';
+import type { ChatSearch } from '../chat/search';
 import { AddToChatSheet } from '../components/AddToChatSheet';
-import { Composer } from '../components/Composer';
+import { ChatDialog } from '../components/ChatDialog';
+import { ChatMenu } from '../components/ChatMenu';
+import { Composer, composerRestingHeight } from '../components/Composer';
 import { GlassCircleButton } from '../components/GlassCircleButton';
 import { Sidebar } from '../components/Sidebar';
-import { TabBar } from '../components/TabBar';
+import { TabBar, tabBarHeight } from '../components/TabBar';
 import { TabPlaceholder } from '../components/TabPlaceholder';
 import { TabRecentsOverlay } from '../components/TabRecentsOverlay';
+import { useDrawer } from '../components/useDrawer';
 import { usePreferences } from '../preferences';
 import { ChatHomeScreen } from './ChatHomeScreen';
+import { LoginScreen } from './LoginScreen';
 import { SettingsScreen } from './SettingsScreen';
-import { theme } from '../theme';
+import { createThemedStyles, useTheme } from '../theme';
 import type { AppTab, TabRecentItem } from '../types';
-
-function ChatHeaderMenuIcon({ color = theme.icon }: { color?: string }) {
-  return (
-    <View style={menuIconStyles.stack} accessible={false}>
-      <View style={[menuIconStyles.line, { backgroundColor: color }]} />
-      <View style={[menuIconStyles.line, { backgroundColor: color }]} />
-    </View>
-  );
-}
-
-const menuIconStyles = StyleSheet.create({
-  stack: { gap: 4.5 },
-  line: { width: 15, height: 1.55, borderRadius: 1 },
-});
+import { AppIcon } from '../components/AppIcon';
 
 export function RootScreen() {
+  const theme = useTheme();
+  const styles = useStyles();
   const { text, hapticsEnabled, language } = usePreferences();
   const session = useSession();
   const conversation = useConversation();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
-  const sidebarWidth = Math.min(windowWidth * 0.84, 360);
+  const sidebarWidth = windowWidth * 0.85;
 
   const [selectedTab, setSelectedTab] = useState<AppTab>('chat');
   const [composerText, setComposerText] = useState('');
-  const [composerFocused, setComposerFocused] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [recentsTab, setRecentsTab] = useState<AppTab | null>(null);
-  const [dragOffset, setDragOffset] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
+  const [accountPage, setAccountPage] = useState<'login' | 'settings'>('settings');
   const [showAddToChat, setShowAddToChat] = useState(false);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const keyboard = useReanimatedKeyboardAnimation();
+  const composerGrowth = useSharedValue(0);
+  const barHeight = tabBarHeight(insets.bottom);
+  // The bar stays mounted behind the keyboard; fading hides it behind translucent keyboards.
+  const tabBarStyle = useAnimatedStyle(() => ({ opacity: 1 - keyboard.progress.get() }));
+  const [showChatMenu, setShowChatMenu] = useState(false);
+  const [chatDialog, setChatDialog] = useState<'rename' | 'delete' | null>(null);
+  const [chatSearch, setChatSearch] = useState<ChatSearch | null>(null);
+  const savedChats = useSavedChats();
+  const currentChat = savedChats.find((chat) => chat.id === conversation.chatId);
 
-  const dragStartX = useRef(0);
-  const revealAnim = useRef(new Animated.Value(0)).current;
+  const lightHaptic = useCallback(() => {
+    if (!hapticsEnabled) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }, [hapticsEnabled]);
 
-  const sidebarReveal = useCallback(
-    (open: boolean, offset: number) => {
-      const base = open ? sidebarWidth : 0;
-      return Math.min(Math.max(base + offset, 0), sidebarWidth);
-    },
-    [sidebarWidth],
-  );
+  const onSidebarChange = useCallback(() => {
+    setShowAddToChat(false);
+    lightHaptic();
+  }, [lightHaptic]);
 
-  const reveal = sidebarReveal(sidebarOpen, dragOffset);
-  const isDragging = dragOffset !== 0;
+  const showComposer = selectedTab === 'chat' && !chatSearch;
+  const composerSpace = showComposer ? composerRestingHeight(conversation.isConversationActive) : 0;
+  const reservedBottom = useDerivedValue(() => {
+    const lift = Math.max(-keyboard.height.get() - barHeight, 0);
+    return barHeight + composerSpace + (showComposer ? composerGrowth.get() + lift : 0);
+  });
+
+  const {
+    open: sidebarOpen,
+    progress: sidebarProgress,
+    gesture: sidebarGesture,
+    setDrawerOpen: setSidebarOpen,
+  } = useDrawer({
+    width: sidebarWidth,
+    screenHeight: windowHeight,
+    reservedBottom,
+    onChange: onSidebarChange,
+  });
 
   useEffect(() => {
-    if (isDragging) {
-      revealAnim.setValue(reveal);
-    }
-  }, [isDragging, reveal, revealAnim]);
-
-  useEffect(() => {
-    const showSub = Keyboard.addListener('keyboardWillShow', () => setKeyboardVisible(true));
-    const hideSub = Keyboard.addListener('keyboardWillHide', () => setKeyboardVisible(false));
-    const showSubAndroid = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
-    const hideSubAndroid = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-      showSubAndroid.remove();
-      hideSubAndroid.remove();
-    };
+    if (Platform.OS !== 'android') return;
+    // Android's back button hides the keyboard but leaves the input focused.
+    const sub = KeyboardEvents.addListener('keyboardWillHide', () => Keyboard.dismiss());
+    return () => sub.remove();
   }, []);
 
   useEffect(() => {
-    setShowAddToChat(false);
-    setComposerFocused(false);
+    // Never leave one account's conversation on screen for the next one.
+    if (setChatAccount(session.email)) clearConversation();
+  }, [session.email]);
+
+  useEffect(() => {
+    // Opening hides the chat's keyboard; closing hides the sidebar search's.
     Keyboard.dismiss();
-  }, [selectedTab]);
+    if (sidebarOpen) void refreshChats();
+  }, [sidebarOpen]);
 
   useEffect(() => {
     void refreshProjects(text, session.isSignedIn);
@@ -108,176 +131,170 @@ export function RootScreen() {
     }
   }, [showSettings, text, session.isSignedIn]);
 
-  const animateReveal = useCallback(
-    (nextOpen: boolean) => {
-      const target = nextOpen ? sidebarWidth : 0;
-      Animated.spring(revealAnim, {
-        toValue: target,
-        useNativeDriver: true,
-        damping: 28,
-        stiffness: 320,
-        mass: 0.9,
-      }).start();
-    },
-    [revealAnim, sidebarWidth],
-  );
-
-  const lightHaptic = useCallback(() => {
-    if (!hapticsEnabled) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  }, [hapticsEnabled]);
-
   const mediumHaptic = useCallback(() => {
     if (!hapticsEnabled) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
   }, [hapticsEnabled]);
 
-  const closeSidebar = useCallback(() => {
-    setSidebarOpen(false);
-    setDragOffset(0);
-    animateReveal(false);
-  }, [animateReveal]);
-
-  const toggleSidebar = useCallback(() => {
-    setDragOffset(0);
-    setSidebarOpen((open) => {
-      const next = !open;
-      animateReveal(next);
-      return next;
-    });
-    lightHaptic();
-  }, [animateReveal, lightHaptic]);
+  const closeSidebar = useCallback(() => setSidebarOpen(false), [setSidebarOpen]);
+  const openSidebar = useCallback(() => setSidebarOpen(true), [setSidebarOpen]);
 
   const openAddToChat = useCallback(() => {
     Keyboard.dismiss();
-    setShowAddToChat(true);
+    setShowAddToChat((shown) => !shown);
   }, []);
+
+  const closeAccount = useCallback(() => setShowSettings(false), []);
 
   const closeAddToChat = useCallback(() => {
     setShowAddToChat(false);
   }, []);
 
-  const finishSidebarDrag = useCallback(
-    (translationX: number, velocityX: number, startX: number) => {
-      const offset =
-        sidebarOpen ? Math.min(0, translationX) : startX < 28 ? Math.max(0, translationX) : 0;
-      const currentReveal = sidebarReveal(sidebarOpen, offset);
-      const shouldOpen =
-        currentReveal > sidebarWidth * 0.38 || translationX > 80 || velocityX > 900;
-      let nextOpen = shouldOpen && (sidebarOpen || startX < 28 || translationX > 0);
-      if (!sidebarOpen && translationX > 0 && startX >= 28) {
-        nextOpen = false;
-      }
-      setSidebarOpen(nextOpen);
-      setDragOffset(0);
-      animateReveal(nextOpen);
-      lightHaptic();
-    },
-    [animateReveal, lightHaptic, sidebarOpen, sidebarReveal, sidebarWidth],
-  );
+  const changeTab = useCallback((tab: AppTab) => {
+    setSelectedTab(tab);
+    setShowAddToChat(false);
+    Keyboard.dismiss();
+  }, []);
 
-  const panGesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .minDistance(16)
-        .onBegin((event) => {
-          dragStartX.current = event.x;
-        })
-        .onUpdate((event) => {
-          const horizontal = event.translationX;
-          const vertical = Math.abs(event.translationY);
-          if (Math.abs(horizontal) <= vertical) return;
-          let offset = 0;
-          if (sidebarOpen) {
-            offset = Math.min(0, horizontal);
-          } else if (dragStartX.current < 28) {
-            offset = Math.max(0, horizontal);
-          } else {
-            return;
-          }
-          setDragOffset(offset);
-          revealAnim.setValue(sidebarReveal(sidebarOpen, offset));
-        })
-        .onEnd((event) => {
-          finishSidebarDrag(event.translationX, event.velocityX, dragStartX.current);
-        }),
-    [finishSidebarDrag, sidebarOpen],
-  );
+  // The sidebar drifts in slightly behind the page, which slides away and rounds its corners.
+  const sidebarStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: interpolate(sidebarProgress.get(), [0, 1], [-32, 0]) }],
+  }));
+  const shellStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: sidebarProgress.get() * sidebarWidth }],
+    borderRadius: interpolate(sidebarProgress.get(), [0, 0.15], [0, 28], 'clamp'),
+    shadowOpacity: sidebarProgress.get() * 0.18,
+  }));
 
-  const shellRadius = reveal > 1 ? 28 : 0;
-  const showSidebarInteractive = reveal > 8;
-  const showDismissOverlay = reveal > 1;
+  const openChatMenu = useCallback(() => {
+    Keyboard.dismiss();
+    setShowChatMenu(true);
+  }, []);
+  const closeChatMenu = useCallback(() => setShowChatMenu(false), []);
+  const closeChatDialog = useCallback(() => setChatDialog(null), []);
+
+  const shareChat = () => {
+    const lines = conversation.messages.map(
+      (turn) => `${turn.role === 'user' ? text('Vous', 'You') : 'Zyliad'} : ${turn.content}`,
+    );
+    const title = currentChat?.title ?? text('Discussion Zyliad', 'Zyliad chat');
+    Share.share({ title, message: [title, ...lines].join('\n\n') }).catch(() => {
+      // Sharing was cancelled or isn't available on this device.
+    });
+  };
+
+  const togglePin = () => {
+    if (!currentChat) return;
+    editChat(currentChat.id, { pinned: !currentChat.pinned }).catch(() => {
+      Alert.alert(
+        text('Échec', 'That didn’t work'),
+        text('Vérifiez votre connexion et réessayez.', 'Check your connection and try again.'),
+      );
+    });
+  };
+
+  const confirmChatDialog = async (title: string) => {
+    if (!currentChat) return;
+    if (chatDialog === 'rename') {
+      await editChat(currentChat.id, { title });
+    } else {
+      await deleteChat(currentChat.id);
+      clearConversation();
+    }
+  };
 
   const tabBody = useMemo(() => {
     switch (selectedTab) {
       case 'chat':
         return (
           <ChatHomeScreen
-            onMenu={toggleSidebar}
+            onMenu={openSidebar}
+            onMore={openChatMenu}
+            search={chatSearch}
+            onSearchChange={setChatSearch}
+            bottomOffset={barHeight + composerSpace}
+            composerGrowth={composerGrowth}
             onBackgroundTap={() => Keyboard.dismiss()}
           />
         );
       case 'projects':
-      case 'code':
-      case 'artifacts':
+      case 'explore':
         return <TabPlaceholder tab={selectedTab} />;
       default:
         return null;
     }
-  }, [selectedTab, toggleSidebar]);
+  }, [barHeight, chatSearch, composerGrowth, composerSpace, openChatMenu, selectedTab, openSidebar]);
 
   return (
     <View style={styles.root}>
+      <GestureDetector gesture={sidebarGesture}>
+      <View style={styles.drawerArea} collapsable={false}>
       <View style={[styles.sidebarSlot, { width: sidebarWidth }]}>
-        <View
-          style={[styles.sidebarInner, { opacity: showSidebarInteractive ? 1 : 0 }]}
-          pointerEvents={showSidebarInteractive ? 'auto' : 'none'}
-          importantForAccessibility={showSidebarInteractive ? 'auto' : 'no-hide-descendants'}
+        <Animated.View
+          style={[styles.sidebarInner, sidebarStyle]}
+          pointerEvents={sidebarOpen ? 'auto' : 'none'}
+          importantForAccessibility={sidebarOpen ? 'auto' : 'no-hide-descendants'}
+          accessibilityElementsHidden={!sidebarOpen}
         >
           <Sidebar
+            open={sidebarOpen}
             onClose={closeSidebar}
             onSelectTab={(tab: AppTab) => {
-              setSelectedTab(tab);
+              changeTab(tab);
+              setChatSearch(null);
               closeSidebar();
             }}
             onNewChat={() => {
-              setSelectedTab('chat');
+              changeTab('chat');
+              setChatSearch(null);
               setComposerText('');
               clearConversation();
               closeSidebar();
             }}
-            onSettings={() => {
+            onAccount={() => {
               closeSidebar();
+              setAccountPage(session.isSignedIn ? 'settings' : 'login');
               setShowSettings(true);
             }}
           />
-        </View>
+        </Animated.View>
       </View>
 
-      <GestureDetector gesture={panGesture}>
-        <Animated.View
-          style={[
-            styles.mainShell,
-            {
-              borderRadius: shellRadius,
-              transform: [{ translateX: revealAnim }],
-              shadowOpacity: reveal > 1 ? 0.16 : 0,
-            },
-          ]}
-        >
-          <View style={styles.mainBackground}>
+        <Animated.View style={[styles.mainShell, shellStyle]}>
+          <View style={styles.mainBackground} pointerEvents={sidebarOpen ? 'none' : 'auto'}>
             <View style={styles.mainColumn}>
-              <View style={styles.tabContent}>{tabBody}</View>
+              <View style={styles.tabContent}>
+                {tabBody}
+                {showAddToChat ? <AddToChatSheet onClose={closeAddToChat} /> : null}
+              </View>
 
-              {selectedTab === 'chat' ? (
-                <View style={{ paddingBottom: keyboardVisible ? 0 : 4 }}>
+              <View style={{ height: composerSpace }} />
+
+              <Animated.View style={tabBarStyle}>
+                <TabBar
+                  selection={selectedTab}
+                  onChange={changeTab}
+                  onLongPress={(tab: AppTab) => {
+                    if (tab === 'explore') return;
+                    setRecentsTab(tab);
+                    mediumHaptic();
+                  }}
+                />
+              </Animated.View>
+
+              {showComposer ? (
+                // Rests on the tab bar and follows the keyboard frame by frame.
+                <KeyboardStickyView
+                  offset={{ closed: 0, opened: barHeight }}
+                  style={[styles.composerDock, { bottom: barHeight }]}
+                  pointerEvents="box-none"
+                >
                   <Composer
                     text={composerText}
                     onChangeText={setComposerText}
-                    focused={composerFocused}
-                    onFocus={() => setComposerFocused(true)}
-                    onBlur={() => setComposerFocused(false)}
+                    onFocus={showAddToChat ? closeAddToChat : undefined}
                     isConversationActive={conversation.isConversationActive}
+                    growth={composerGrowth}
                     onPlus={openAddToChat}
                     onSend={() => {
                       const value = composerText;
@@ -286,31 +303,20 @@ export function RootScreen() {
                       });
                     }}
                   />
-                </View>
-              ) : null}
-
-              {!keyboardVisible && !showAddToChat ? (
-                <TabBar
-                  selection={selectedTab}
-                  onChange={setSelectedTab}
-                  onLongPress={(tab: AppTab) => {
-                    setRecentsTab(tab);
-                    mediumHaptic();
-                  }}
-                />
+                </KeyboardStickyView>
               ) : null}
             </View>
 
             {selectedTab !== 'chat' ? (
-              <View style={[styles.menuButtonRow, { paddingTop: insets.top + 8 }]}>
-                <GlassCircleButton accessibilityLabel={text('Menu', 'Menu')} onPress={toggleSidebar}>
-                  <ChatHeaderMenuIcon />
+              <View style={[styles.menuButtonRow, { paddingTop: Math.max(insets.top, 8) + 4 }]}>
+                <GlassCircleButton accessibilityLabel={text('Menu', 'Menu')} onPress={openSidebar}>
+                  <AppIcon name="menu" size={22} color={theme.icon} />
                 </GlassCircleButton>
               </View>
             ) : null}
           </View>
 
-          {showDismissOverlay ? (
+          {sidebarOpen ? (
             <Pressable
               style={styles.tapCatcher}
               onPress={closeSidebar}
@@ -319,6 +325,7 @@ export function RootScreen() {
             />
           ) : null}
         </Animated.View>
+      </View>
       </GestureDetector>
 
       {recentsTab ? (
@@ -326,15 +333,16 @@ export function RootScreen() {
         <TabRecentsOverlay
           tab={recentsTab}
           onSelect={(_item: TabRecentItem) => {
-            setSelectedTab(recentsTab);
+            changeTab(recentsTab);
             setRecentsTab(null);
           }}
           onNewItem={() => {
             if (recentsTab === 'chat') {
               clearConversation();
+              setChatSearch(null);
               setComposerText('');
             }
-            setSelectedTab(recentsTab);
+            changeTab(recentsTab);
             setRecentsTab(null);
           }}
           onDismiss={() => setRecentsTab(null)}
@@ -342,9 +350,29 @@ export function RootScreen() {
         </View>
       ) : null}
 
-      {showAddToChat ? (
-        <View style={[styles.overlayLayer, { zIndex: 2 }]}>
-          <AddToChatSheet onClose={closeAddToChat} />
+      {showChatMenu ? (
+        <View style={styles.overlayLayer}>
+          <ChatMenu
+            pinned={currentChat?.pinned ?? false}
+            saved={currentChat != null}
+            onShare={shareChat}
+            onSearch={() => setChatSearch({ query: '', index: 0 })}
+            onRename={() => setChatDialog('rename')}
+            onTogglePin={togglePin}
+            onDelete={() => setChatDialog('delete')}
+            onDismiss={closeChatMenu}
+          />
+        </View>
+      ) : null}
+
+      {chatDialog && currentChat ? (
+        <View style={styles.overlayLayer}>
+          <ChatDialog
+            mode={chatDialog}
+            title={currentChat.title}
+            onConfirm={confirmChatDialog}
+            onDismiss={closeChatDialog}
+          />
         </View>
       ) : null}
 
@@ -352,26 +380,28 @@ export function RootScreen() {
         visible={showSettings}
         animationType="slide"
         presentationStyle="pageSheet"
-        onRequestClose={() => setShowSettings(false)}
+        onRequestClose={closeAccount}
       >
-        <SettingsScreen
-          onClose={() => {
-            setShowSettings(false);
-            void refreshProjects(text, session.isSignedIn);
-          }}
-        />
+        {accountPage === 'login' ? (
+          <LoginScreen onClose={closeAccount} />
+        ) : (
+          <SettingsScreen onClose={closeAccount} onSignIn={() => setAccountPage('login')} />
+        )}
       </Modal>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((theme) => StyleSheet.create({
   root: {
     flex: 1,
     width: '100%',
     minWidth: 0,
     height: '100%',
     backgroundColor: theme.background,
+  },
+  drawerArea: {
+    flex: 1,
   },
   sidebarSlot: {
     ...StyleSheet.absoluteFill,
@@ -398,6 +428,11 @@ const styles = StyleSheet.create({
   mainColumn: {
     flex: 1,
   },
+  composerDock: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+  },
   tabContent: {
     flex: 1,
   },
@@ -408,10 +443,11 @@ const styles = StyleSheet.create({
   },
   tapCatcher: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0,0,0,0.001)',
+    backgroundColor: 'transparent',
+    zIndex: 4,
   },
   overlayLayer: {
     ...StyleSheet.absoluteFill,
     zIndex: 3,
   },
-});
+}));

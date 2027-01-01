@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Animated,
   LayoutChangeEvent,
@@ -9,9 +9,10 @@ import {
   View,
   type GestureResponderEvent,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { appTabs, tabTitle } from '../data/tabs';
 import { usePreferences } from '../preferences';
-import { chrome, theme } from '../theme';
+import { createThemedStyles } from '../theme';
 import type { AppTab } from '../types';
 import { TabIcon } from './TabIcon';
 
@@ -20,6 +21,11 @@ const PILL_HEIGHT = 38;
 const BAR_HEIGHT = 54;
 const H_PADDING = 18;
 
+/** Height including the home indicator area. */
+export function tabBarHeight(bottomInset: number): number {
+  return Math.max(BAR_HEIGHT, 50 + Math.max(bottomInset, 8));
+}
+
 type Props = {
   selection: AppTab;
   onChange: (tab: AppTab) => void;
@@ -27,9 +33,11 @@ type Props = {
 };
 
 export function TabBar({ selection, onChange, onLongPress }: Props) {
+  const styles = useStyles();
   const { text, hapticsEnabled } = usePreferences();
+  const insets = useSafeAreaInsets();
   const [barWidth, setBarWidth] = useState(0);
-  const pillX = useRef(new Animated.Value(0)).current;
+  const pillX = useMemo(() => new Animated.Value(0), []);
 
   const selectedIndex = appTabs.indexOf(selection);
 
@@ -106,7 +114,7 @@ export function TabBar({ selection, onChange, onLongPress }: Props) {
 
   return (
     <View
-      style={styles.bar}
+      style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}
       onLayout={onBarLayout}
       accessibilityLabel={text('Onglets', 'Tabs')}
       accessible
@@ -143,13 +151,12 @@ export function TabBar({ selection, onChange, onLongPress }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((theme) => StyleSheet.create({
   bar: {
-    height: BAR_HEIGHT,
+    minHeight: BAR_HEIGHT,
     backgroundColor: theme.background,
     paddingHorizontal: H_PADDING,
     paddingTop: 6,
-    paddingBottom: 4,
     justifyContent: 'center',
   },
   row: {
@@ -162,7 +169,7 @@ const styles = StyleSheet.create({
     width: PILL_WIDTH,
     height: PILL_HEIGHT,
     borderRadius: PILL_HEIGHT / 2,
-    backgroundColor: chrome.tabPill,
+    backgroundColor: theme.tabPill,
   },
   tabButton: {
     flex: 1,
@@ -170,4 +177,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));
