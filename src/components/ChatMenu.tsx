@@ -1,5 +1,13 @@
+import { ScaledText } from './ScaledText';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Animated, BackHandler, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  BackHandler,
+  Easing,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePreferences } from '../preferences';
 import { createThemedStyles, useTheme } from '../theme';
@@ -126,9 +134,9 @@ export function ChatMenu({
                 style={({ pressed }) => [styles.row, pressed && styles.rowPressed, disabled && styles.rowDisabled]}
               >
                 <AppIcon name={item.icon} size={20} color={color} />
-                <Text style={[styles.label, { color }]} numberOfLines={1}>
+                <ScaledText style={[styles.label, { color }]} numberOfLines={1}>
                   {item.label}
-                </Text>
+                </ScaledText>
               </Pressable>
             </React.Fragment>
           );

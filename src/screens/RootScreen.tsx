@@ -26,6 +26,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '../api/session';
 import { clearConversation, refreshProjects, sendChat, useConversation } from '../chat/conversation';
+import { rotateHomeGreeting } from '../data/greetings';
 import { deleteChat, editChat, refreshChats, setChatAccount, useSavedChats } from '../chat/savedChats';
 import type { ChatSearch } from '../chat/search';
 import { AddToChatSheet } from '../components/AddToChatSheet';
@@ -49,7 +50,7 @@ import { AppIcon } from '../components/AppIcon';
 export function RootScreen() {
   const theme = useTheme();
   const styles = useStyles();
-  const { text, hapticsEnabled, language } = usePreferences();
+  const { text, hapticsEnabled, language, textScale } = usePreferences();
   const session = useSession();
   const conversation = useConversation();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -85,7 +86,7 @@ export function RootScreen() {
   }, [lightHaptic]);
 
   const showComposer = selectedTab === 'chat' && !chatSearch;
-  const composerSpace = showComposer ? composerRestingHeight(conversation.isConversationActive) : 0;
+  const composerSpace = showComposer ? composerRestingHeight(conversation.isConversationActive, textScale) : 0;
   const reservedBottom = useDerivedValue(() => {
     const lift = Math.max(-keyboard.height.get() - barHeight, 0);
     return barHeight + composerSpace + (showComposer ? composerGrowth.get() + lift : 0);
@@ -248,11 +249,11 @@ export function RootScreen() {
               changeTab('chat');
               setChatSearch(null);
               setComposerText('');
+              rotateHomeGreeting();
               clearConversation();
               closeSidebar();
             }}
             onAccount={() => {
-              closeSidebar();
               setAccountPage(session.isSignedIn ? 'settings' : 'login');
               setShowSettings(true);
             }}
@@ -338,6 +339,7 @@ export function RootScreen() {
           }}
           onNewItem={() => {
             if (recentsTab === 'chat') {
+              rotateHomeGreeting();
               clearConversation();
               setChatSearch(null);
               setComposerText('');
@@ -379,7 +381,7 @@ export function RootScreen() {
       <Modal
         visible={showSettings}
         animationType="slide"
-        presentationStyle="pageSheet"
+        presentationStyle="fullScreen"
         onRequestClose={closeAccount}
       >
         {accountPage === 'login' ? (

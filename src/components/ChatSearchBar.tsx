@@ -1,5 +1,11 @@
+import { ScaledText, ScaledTextInput } from './ScaledText';
 import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatSearch } from '../chat/search';
 import { usePreferences } from '../preferences';
@@ -28,7 +34,7 @@ export function ChatSearchBar({ search, matchCount, onChange }: Props) {
     <View style={[styles.bar, { paddingTop: Math.max(insets.top, 8) + 4 }]}>
       <View style={styles.field}>
         <AppIcon name="search-outline" size={18} color={theme.placeholder} />
-        <TextInput
+        <ScaledTextInput
           value={search.query}
           onChangeText={(query) => onChange({ query, index: 0 })}
           placeholder={text('Rechercher', 'Search')}
@@ -44,9 +50,9 @@ export function ChatSearchBar({ search, matchCount, onChange }: Props) {
           onSubmitEditing={() => step(1)}
         />
         {hasQuery ? (
-          <Text style={styles.count} accessibilityLiveRegion="polite">
+          <ScaledText style={styles.count} accessibilityLiveRegion="polite">
             {matchCount === 0 ? '0' : `${search.index + 1}/${matchCount}`}
-          </Text>
+          </ScaledText>
         ) : null}
       </View>
       <Pressable

@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useSyncExternalStore } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { useConversation } from '../chat/conversation';
@@ -7,8 +7,10 @@ import { textMatches, type ChatSearch } from '../chat/search';
 import { ChatHeader } from '../components/ChatHeader';
 import { ChatSearchBar } from '../components/ChatSearchBar';
 import { ZyliadMark } from '../components/ZyliadMark';
+import { currentHomeGreeting, subscribeHomeGreeting } from '../data/greetings';
 import { usePreferences } from '../preferences';
 import { createThemedStyles } from '../theme';
+import { ScaledText } from '../components/ScaledText';
 import { ChatTranscript } from './ChatTranscript';
 
 type ChatHomeScreenProps = {
@@ -35,11 +37,14 @@ export function ChatHomeScreen({
   const { text } = usePreferences();
   const conversation = useConversation();
   const { messages } = conversation;
+  const greeting = useSyncExternalStore(subscribeHomeGreeting, currentHomeGreeting, currentHomeGreeting);
   const keyboard = useReanimatedKeyboardAnimation();
   // Keeps the greeting centered in what the keyboard and composer leave visible.
+  // When the composer opens, lift it a little more so it sits higher above the field.
   const greetingStyle = useAnimatedStyle(() => {
     const covered = Math.max(-keyboard.height.get() - bottomOffset, 0) + composerGrowth.get();
-    return { transform: [{ translateY: -18 - covered / 2 }] };
+    const openLift = 22 * keyboard.progress.get();
+    return { transform: [{ translateY: -18 - covered / 2 - openLift }] };
   });
   const query = search?.query ?? '';
   const matchIds = useMemo(
@@ -73,9 +78,9 @@ export function ChatHomeScreen({
             <View style={styles.spacer} />
             <Animated.View style={[styles.greetingBlock, greetingStyle]}>
               <ZyliadMark size={34} />
-              <Text style={styles.greeting}>
-                {text('Comment puis-je vous aider ?', 'How can I help you today?')}
-              </Text>
+              <ScaledText style={styles.greeting} numberOfLines={2}>
+                {text(greeting[0], greeting[1])}
+              </ScaledText>
             </Animated.View>
             <View style={styles.spacer} />
           </View>
@@ -113,8 +118,9 @@ const useStyles = createThemedStyles((theme) => StyleSheet.create({
     gap: 14,
   },
   greeting: {
-    fontFamily: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' }),
+    fontFamily: 'Geist',
     fontSize: 28,
+    lineHeight: 34,
     fontWeight: '400',
     color: theme.greeting,
     textAlign: 'center',

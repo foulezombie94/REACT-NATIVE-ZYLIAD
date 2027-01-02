@@ -1,3 +1,4 @@
+import { ScaledText } from './ScaledText';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Animated,
@@ -9,7 +10,6 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   UIManager,
   View,
 } from 'react-native';
@@ -123,7 +123,7 @@ export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
                 >
                   <AppIcon name="chevron-back" size={20} color={theme.icon} />
                 </Pressable>
-                <Text style={styles.headerTitle}>{t('Choisir un style', 'Choose style')}</Text>
+                <ScaledText style={styles.headerTitle}>{t('Choisir un style', 'Choose style')}</ScaledText>
               </View>
             ) : null}
             {page === 'root' ? (
@@ -137,7 +137,7 @@ export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
                 <View style={styles.card}>
                   <View style={styles.cardRow}>
                     <RowIcon glyph="globe" />
-                    <Text style={styles.rowLabel}>{t('Recherche web', 'Web search')}</Text>
+                    <ScaledText style={styles.rowLabel}>{t('Recherche web', 'Web search')}</ScaledText>
                     <View style={styles.rowSpacer} />
                     <Switch
                       accessibilityLabel={t('Recherche web', 'Web search')}
@@ -161,9 +161,9 @@ export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
                     style={styles.cardRow}
                   >
                     <RowIcon glyph="leaf" />
-                    <Text style={styles.rowLabel}>{t('Choisir un style', 'Choose style')}</Text>
+                    <ScaledText style={styles.rowLabel}>{t('Choisir un style', 'Choose style')}</ScaledText>
                     <View style={styles.rowSpacer} />
-                    <Text style={styles.rowValue}>{styleTitle(style, t)}</Text>
+                    <ScaledText style={styles.rowValue}>{styleTitle(style, t)}</ScaledText>
                     <AppIcon name="chevron-forward" size={16} color={theme.placeholder} />
                   </Pressable>
                 </View>
@@ -174,8 +174,8 @@ export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
                   <View key={option}>
                     <Pressable accessibilityRole="button" onPress={() => pickStyle(option)} style={styles.styleRow}>
                       <View style={styles.styleCopy}>
-                        <Text style={styles.styleTitle}>{styleTitle(option, t)}</Text>
-                        <Text style={styles.styleSubtitle}>{styleSubtitle(option, t)}</Text>
+                        <ScaledText style={styles.styleTitle}>{styleTitle(option, t)}</ScaledText>
+                        <ScaledText style={styles.styleSubtitle}>{styleSubtitle(option, t)}</ScaledText>
                       </View>
                       {style === option ? <AppIcon name="checkmark" size={18} color={TOGGLE_BLUE} /> : null}
                     </Pressable>
@@ -203,7 +203,7 @@ function AttachmentTile({
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={styles.tile}>
       <RowIcon glyph={glyph} large />
-      <Text style={styles.tileTitle}>{title}</Text>
+      <ScaledText style={styles.tileTitle}>{title}</ScaledText>
     </Pressable>
   );
 }

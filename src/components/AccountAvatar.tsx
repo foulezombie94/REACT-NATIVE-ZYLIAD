@@ -1,5 +1,9 @@
+import { ScaledText } from './ScaledText';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import {
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSession } from '../api/session';
 import { avatarInitials, defaultAvatarColor } from '../data/avatar';
 import { usePreferences } from '../preferences';
@@ -13,8 +17,8 @@ type Props = {
 /** Account initials on the chosen color, or a person icon when no name is known. */
 export function AccountAvatar({ size }: Props) {
   const session = useSession();
-  const { avatarColor, nickname } = usePreferences();
-  const initials = avatarInitials(session.displayName?.trim() || nickname.trim() || session.email || '');
+  const { avatarColor } = usePreferences();
+  const initials = avatarInitials(session.displayName?.trim() || session.email || '');
 
   return (
     <View
@@ -31,9 +35,9 @@ export function AccountAvatar({ size }: Props) {
       accessibilityElementsHidden
     >
       {initials ? (
-        <Text style={[styles.initials, { fontSize: size * 0.4 }]} allowFontScaling={false}>
+        <ScaledText style={[styles.initials, { fontSize: size * 0.4 }]} allowFontScaling={false}>
           {initials}
-        </Text>
+        </ScaledText>
       ) : (
         <AppIcon name="person" size={size * 0.5} color={brand.white} />
       )}

@@ -1,12 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
 import { openConversation, refreshProjects, useConversation } from '../chat/conversation';
@@ -14,10 +11,11 @@ import { useSavedChats } from '../chat/savedChats';
 import { sidebarRecentsFrom } from '../data/sidebar';
 import { useSession } from '../api/session';
 import { usePreferences } from '../preferences';
-import { brand, createThemedStyles, useTheme } from '../theme';
+import { createThemedStyles, useTheme } from '../theme';
 import type { AppTab, SidebarRecentChat } from '../types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccountAvatar } from './AccountAvatar';
+import { ScaledText, ScaledTextInput } from './ScaledText';
 import { GlassCircleButton } from './GlassCircleButton';
 import { AppIcon } from './AppIcon';
 
@@ -37,7 +35,7 @@ const RECENTS_HEADER = 30;
 export function Sidebar({ open, onClose, onSelectTab, onNewChat, onAccount }: Props) {
   const theme = useTheme();
   const styles = useStyles();
-  const { text, composeColor } = usePreferences();
+  const { text } = usePreferences();
   const session = useSession();
   const conversation = useConversation();
   const insets = useSafeAreaInsets();
@@ -93,7 +91,7 @@ export function Sidebar({ open, onClose, onSelectTab, onNewChat, onAccount }: Pr
           <View style={styles.searchRow}>
             <View style={styles.searchField}>
               <AppIcon name="search" size={18} color={theme.sidebarSecondary} style={styles.searchIcon} />
-              <TextInput
+              <ScaledTextInput
                 value={query}
                 onChangeText={setQuery}
                 placeholder={text('Rechercher', 'Search')}
@@ -128,7 +126,7 @@ export function Sidebar({ open, onClose, onSelectTab, onNewChat, onAccount }: Pr
           <View
             style={styles.titleRow}
           >
-            <Text style={styles.brand}>Zyliad</Text>
+            <ScaledText style={styles.brand}>Zyliad</ScaledText>
             <View style={styles.titleSpacer} />
             <Pressable
               accessibilityLabel={text('Rechercher', 'Search')}
@@ -149,12 +147,12 @@ export function Sidebar({ open, onClose, onSelectTab, onNewChat, onAccount }: Pr
         onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
       >
         <View style={styles.recentsHeader}>
-          <Text style={styles.sectionTitle}>{text('Récents', 'Recents')}</Text>
+          <ScaledText style={styles.sectionTitle}>{text('Récents', 'Recents')}</ScaledText>
           <AppIcon name="options-outline" size={22} color={theme.sidebarTitle} />
         </View>
 
         {trimmedQuery.length > 0 && filteredRecents.length === 0 ? (
-          <Text style={styles.statusText}>{text('Aucun résultat.', 'No results.')}</Text>
+          <ScaledText style={styles.statusText}>{text('Aucun résultat.', 'No results.')}</ScaledText>
         ) : null}
 
         {visibleRecents.map((chat) => (
@@ -167,9 +165,9 @@ export function Sidebar({ open, onClose, onSelectTab, onNewChat, onAccount }: Pr
             }}
             style={({ pressed }) => [styles.recentRow, { minHeight: rowHeight }, pressed && styles.rowPressed]}
           >
-            <Text style={styles.rowTitle} numberOfLines={1}>
+            <ScaledText style={styles.rowTitle} numberOfLines={1}>
               {chat.title}
-            </Text>
+            </ScaledText>
             {'pinned' in chat && chat.pinned ? (
               <AppIcon
                 name="pin"
@@ -187,7 +185,7 @@ export function Sidebar({ open, onClose, onSelectTab, onNewChat, onAccount }: Pr
             accessibilityRole="button"
             style={({ pressed }) => [styles.recentRow, pressed && styles.rowPressed]}
           >
-            <Text style={styles.showMore}>{text('Afficher plus', 'Show more')}</Text>
+            <ScaledText style={styles.showMore}>{text('Afficher plus', 'Show more')}</ScaledText>
           </Pressable>
         ) : null}
       </ScrollView>
@@ -209,16 +207,16 @@ export function Sidebar({ open, onClose, onSelectTab, onNewChat, onAccount }: Pr
           clear
           size={FLOATING_SIZE}
         >
-          <AccountAvatar size={FLOATING_SIZE - 10} />
+          <AccountAvatar size={FLOATING_SIZE - 12} />
         </GlassCircleButton>
         <GlassCircleButton
           accessibilityLabel={text('Commencer une discussion', 'Start a chat')}
           onPress={onNewChat}
           filled
-          fillColor={composeColor}
+          fillColor={theme.writeFill}
           size={FLOATING_SIZE}
         >
-          <AppIcon name="create-outline" size={22} color={brand.white} />
+          <AppIcon name="create-outline" size={22} color={theme.writeIcon} />
         </GlassCircleButton>
       </View>
     </View>
@@ -250,7 +248,7 @@ const useStyles = createThemedStyles((theme) => StyleSheet.create({
   brand: {
     fontSize: 34,
     lineHeight: 40,
-    fontFamily: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' }),
+    fontFamily: 'Geist',
     color: theme.sidebarTitle,
   },
   titleSpacer: {

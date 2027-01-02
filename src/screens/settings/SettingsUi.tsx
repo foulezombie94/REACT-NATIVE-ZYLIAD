@@ -1,30 +1,20 @@
+import { ScaledText, ScaledTextInput } from '../../components/ScaledText';
 import * as Haptics from 'expo-haptics';
 import React, { useMemo } from 'react';
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AccountAvatar } from '../../components/AccountAvatar';
 import { usePreferences } from '../../preferences';
-import { brand, useTheme } from '../../theme';
+import { useTheme } from '../../theme';
 import { AppIcon, type AppIconName } from '../../components/AppIcon';
 
-export const settingsIconTints = {
-  profile: '#598CE2',
-  credits: '#33AD73',
-  generation: brand.spark,
-  language: '#337AF5',
-  appearance: '#7366E6',
-  notifications: '#F25252',
-  privacy: '#737880',
-  haptics: '#598CE2',
-  about: '#737880',
-} as const;
+const SETTINGS_CONTENT_MAX_WIDTH = 560;
 
 export function useSettingsColors() {
   const theme = useTheme();
@@ -33,6 +23,7 @@ export function useSettingsColors() {
     const dark = theme.scheme === 'dark';
     return {
       scheme: theme.scheme,
+      accent: theme.accent,
       background: theme.background,
       card: theme.surface,
       separator: dark ? 'rgba(84,84,88,0.65)' : 'rgba(60,60,67,0.12)',
@@ -41,20 +32,15 @@ export function useSettingsColors() {
       tertiary: dark ? 'rgba(235,235,245,0.3)' : 'rgba(60,60,67,0.3)',
       sectionHeader: dark ? 'rgba(235,235,245,0.55)' : 'rgba(60,60,67,0.55)',
       destructive: '#FF3B30',
+      toggleOff: theme.toggleOff,
     };
   }, [theme]);
 }
 
-export function SettingsIconTile({
-  name,
-  tint,
-}: {
-  name: AppIconName;
-  tint: string;
-}) {
+function SettingsRowIcon({ name, color }: { name: AppIconName; color: string }) {
   return (
-    <View style={[styles.iconTile, { backgroundColor: tint }]}>
-      <AppIcon name={name} size={15} color="#FFFFFF" />
+    <View style={styles.iconSlot}>
+      <AppIcon name={name} size={22} color={color} />
     </View>
   );
 }
@@ -72,10 +58,10 @@ export function SettingsSection({
   return (
     <View style={styles.sectionWrap}>
       {title ? (
-        <Text style={[styles.sectionHeader, { color: colors.sectionHeader }]}>{title.toUpperCase()}</Text>
+        <ScaledText style={[styles.sectionHeader, { color: colors.sectionHeader }]}>{title.toUpperCase()}</ScaledText>
       ) : null}
       <View style={[styles.sectionCard, { backgroundColor: colors.card }]}>{children}</View>
-      {footer ? <Text style={[styles.sectionFooter, { color: colors.secondary }]}>{footer}</Text> : null}
+      {footer ? <ScaledText style={[styles.sectionFooter, { color: colors.secondary }]}>{footer}</ScaledText> : null}
     </View>
   );
 }
@@ -85,16 +71,45 @@ function SettingsRowDivider() {
   return <View style={[styles.rowDivider, { backgroundColor: colors.separator }]} />;
 }
 
+export function SettingsAccountRow({
+  name,
+  subtitle,
+  onPress,
+}: {
+  name: string;
+  subtitle: string;
+  onPress: () => void;
+}) {
+  const colors = useSettingsColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, ${subtitle}`}
+      style={({ pressed }) => [styles.accountRow, pressed && styles.rowPressed]}
+    >
+      <AccountAvatar size={48} />
+      <View style={styles.accountCopy}>
+        <ScaledText style={[styles.accountName, { color: colors.label }]} numberOfLines={1}>
+          {name}
+        </ScaledText>
+        <ScaledText style={[styles.accountSubtitle, { color: colors.secondary }]} numberOfLines={1}>
+          {subtitle}
+        </ScaledText>
+      </View>
+      <AppIcon name="chevron-forward" size={16} color={colors.tertiary} />
+    </Pressable>
+  );
+}
+
 export function SettingsNavRow({
   icon,
-  tint,
   title,
   value,
   onPress,
   showChevron = true,
 }: {
   icon: AppIconName;
-  tint: string;
   title: string;
   value?: string | null;
   onPress: () => void;
@@ -104,15 +119,15 @@ export function SettingsNavRow({
   const displayValue = value?.trim() ? value : null;
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-      <SettingsIconTile name={icon} tint={tint} />
-      <Text style={[styles.rowTitle, { color: colors.label }]} numberOfLines={1}>
+      <SettingsRowIcon name={icon} color={colors.label} />
+      <ScaledText style={[styles.rowTitle, { color: colors.label }]} numberOfLines={1}>
         {title}
-      </Text>
+      </ScaledText>
       <View style={styles.rowTrailing}>
         {displayValue ? (
-          <Text style={[styles.rowValue, { color: colors.secondary }]} numberOfLines={1}>
+          <ScaledText style={[styles.rowValue, { color: colors.secondary }]} numberOfLines={1}>
             {displayValue}
-          </Text>
+          </ScaledText>
         ) : null}
         {showChevron ? (
           <AppIcon name="chevron-forward" size={16} color={colors.tertiary} style={styles.chevron} />
@@ -124,13 +139,11 @@ export function SettingsNavRow({
 
 export function SettingsToggleRow({
   icon,
-  tint,
   title,
   value,
   onValueChange,
 }: {
   icon: AppIconName;
-  tint: string;
   title: string;
   value: boolean;
   onValueChange: (next: boolean) => void;
@@ -147,12 +160,13 @@ export function SettingsToggleRow({
 
   return (
     <View style={styles.row}>
-      <SettingsIconTile name={icon} tint={tint} />
-      <Text style={[styles.rowTitle, { color: colors.label }]}>{title}</Text>
+      <SettingsRowIcon name={icon} color={colors.label} />
+      <ScaledText style={[styles.rowTitle, { color: colors.label }]}>{title}</ScaledText>
       <Switch
         value={value}
         onValueChange={handleChange}
-        trackColor={{ false: colors.separator, true: brand.spark }}
+        trackColor={{ false: colors.toggleOff, true: colors.accent }}
+        ios_backgroundColor={colors.toggleOff}
         thumbColor="#FFFFFF"
         // iOS switches default to the top of the row.
         style={styles.switch}
@@ -165,8 +179,8 @@ export function SettingsChoiceRow({ title, selected, onPress }: { title: string;
   const colors = useSettingsColors();
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.choiceRow, pressed && styles.rowPressed]}>
-      <Text style={[styles.choiceTitle, { color: colors.label }]}>{title}</Text>
-      {selected ? <AppIcon name="checkmark" size={18} color={brand.spark} /> : <View style={styles.choiceSpacer} />}
+      <ScaledText style={[styles.choiceTitle, { color: colors.label }]}>{title}</ScaledText>
+      {selected ? <AppIcon name="checkmark" size={18} color={colors.accent} /> : <View style={styles.choiceSpacer} />}
     </Pressable>
   );
 }
@@ -175,41 +189,49 @@ export function SettingsPageChrome({
   title,
   children,
   onBack,
+  scrollEnabled = true,
 }: {
   title: string;
   children: React.ReactNode;
   onBack?: () => void;
+  scrollEnabled?: boolean;
 }) {
   const colors = useSettingsColors();
   const insets = useSafeAreaInsets();
+  const { text } = usePreferences();
   return (
     <View style={[styles.pageRoot, { backgroundColor: colors.background, paddingTop: insets.top }]}>
-      <View style={styles.inlineNav}>
-        {onBack ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Retour"
-            onPress={onBack}
-            hitSlop={12}
-            style={styles.backHit}
-          >
-            <AppIcon name="chevron-back" size={26} color={brand.spark} />
-          </Pressable>
-        ) : (
+      <View style={styles.inlineNavBar}>
+        <View style={styles.inlineNav}>
+          {onBack ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={text('Retour', 'Back')}
+              onPress={onBack}
+              hitSlop={12}
+              style={styles.backHit}
+            >
+              <AppIcon name="chevron-back" size={26} color={colors.accent} />
+            </Pressable>
+          ) : (
+            <View style={styles.backHit} />
+          )}
+          <ScaledText style={[styles.inlineTitle, { color: colors.label }]} numberOfLines={1}>
+            {title}
+          </ScaledText>
           <View style={styles.backHit} />
-        )}
-        <Text style={[styles.inlineTitle, { color: colors.label }]} numberOfLines={1}>
-          {title}
-        </Text>
-        <View style={styles.backHit} />
+        </View>
       </View>
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={24}
         contentContainerStyle={[styles.pageScroll, { paddingBottom: insets.bottom + 24 }]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        scrollEnabled={scrollEnabled}
         showsVerticalScrollIndicator={false}
       >
         {children}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }
@@ -232,8 +254,8 @@ export function SettingsField({
   const colors = useSettingsColors();
   return (
     <View style={styles.fieldBlock}>
-      <Text style={[styles.fieldLabel, { color: colors.secondary }]}>{label}</Text>
-      <TextInput
+      <ScaledText style={[styles.fieldLabel, { color: colors.secondary }]}>{label}</ScaledText>
+      <ScaledTextInput
         style={[
           styles.fieldInput,
           { color: colors.label, borderColor: colors.separator },
@@ -255,10 +277,41 @@ export function SettingsLabeledValue({ label, value }: { label: string; value: s
   const colors = useSettingsColors();
   return (
     <View style={styles.labeledRow}>
-      <Text style={[styles.labeledLabel, { color: colors.label }]}>{label}</Text>
-      <Text style={[styles.labeledValue, { color: colors.secondary }]}>{value}</Text>
+      <ScaledText style={[styles.labeledLabel, { color: colors.label }]}>{label}</ScaledText>
+      <ScaledText style={[styles.labeledValue, { color: colors.secondary }]}>{value}</ScaledText>
     </View>
   );
+}
+
+export function SettingsActionRow({
+  icon,
+  title,
+  destructive,
+  onPress,
+}: {
+  icon: AppIconName;
+  title: string;
+  destructive?: boolean;
+  onPress: () => void;
+}) {
+  const colors = useSettingsColors();
+  const color = destructive ? colors.destructive : colors.accent;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+    >
+      <SettingsRowIcon name={icon} color={color} />
+      <ScaledText style={[styles.rowTitle, { color }]}>{title}</ScaledText>
+    </Pressable>
+  );
+}
+
+export function SettingsVersionFooter({ label }: { label: string }) {
+  const colors = useSettingsColors();
+  return <ScaledText style={[styles.versionFooter, { color: colors.secondary }]}>{label}</ScaledText>;
 }
 
 export function SettingsPrimaryButton({
@@ -283,15 +336,15 @@ export function SettingsPrimaryButton({
         disabled && styles.primaryDisabled,
       ]}
     >
-      <Text
+      <ScaledText
         style={[
           styles.primaryButtonText,
-          destructive ? { color: colors.destructive } : { color: brand.spark },
+          destructive ? { color: colors.destructive } : { color: colors.accent },
           disabled && { opacity: 0.45 },
         ]}
       >
         {title}
-      </Text>
+      </ScaledText>
     </Pressable>
   );
 }
@@ -318,18 +371,21 @@ export function withDividers(rows: React.ReactNode[]) {
 
 const styles = StyleSheet.create({
   sectionWrap: {
-    marginBottom: 24,
+    marginBottom: 22,
+    width: '100%',
+    maxWidth: SETTINGS_CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
   },
   sectionHeader: {
     fontSize: 13,
-    fontWeight: '400',
-    marginBottom: 8,
+    fontWeight: '500',
+    marginBottom: 7,
     marginLeft: 20,
-    letterSpacing: 0.2,
+    letterSpacing: 0.4,
   },
   sectionCard: {
     marginHorizontal: 16,
-    borderRadius: 12,
+    borderRadius: 16,
     overflow: 'hidden',
   },
   sectionFooter: {
@@ -338,13 +394,32 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
     lineHeight: 18,
   },
+  accountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 72,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 12,
+  },
+  accountCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  accountName: {
+    fontSize: 17,
+    fontWeight: '600',
+  },
+  accountSubtitle: {
+    fontSize: 13,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 44,
+    minHeight: 52,
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 12,
+    paddingVertical: 12,
+    gap: 14,
   },
   switch: {
     alignSelf: 'center',
@@ -371,12 +446,11 @@ const styles = StyleSheet.create({
   },
   rowDivider: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 57,
+    marginLeft: 52,
   },
-  iconTile: {
-    width: 29,
-    height: 29,
-    borderRadius: 7,
+  iconSlot: {
+    width: 22,
+    height: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -397,6 +471,11 @@ const styles = StyleSheet.create({
   },
   pageRoot: {
     flex: 1,
+  },
+  inlineNavBar: {
+    width: '100%',
+    maxWidth: SETTINGS_CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
   },
   inlineNav: {
     flexDirection: 'row',
@@ -419,6 +498,15 @@ const styles = StyleSheet.create({
   },
   pageScroll: {
     paddingHorizontal: 0,
+    width: '100%',
+    maxWidth: SETTINGS_CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
+  versionFooter: {
+    marginTop: 4,
+    marginBottom: 8,
+    textAlign: 'center',
+    fontSize: 13,
   },
   fieldBlock: {
     paddingHorizontal: 16,

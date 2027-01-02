@@ -3,8 +3,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   useWindowDimensions,
   View,
   type TextInputInstance,
@@ -21,9 +19,10 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { usePreferences } from '../preferences';
-import { brand, createThemedStyles, useTheme } from '../theme';
+import { createThemedStyles, useTheme } from '../theme';
 import { AppIcon } from './AppIcon';
 import { GlassCircleButton } from './GlassCircleButton';
+import { ScaledText, ScaledTextInput } from './ScaledText';
 
 const INSET = 14;
 const GAP_BELOW = 12;
@@ -36,8 +35,8 @@ const PADDING = { top: 14, side: 12, bottom: 10, betweenRows: 14 } as const;
 const EXPANDED_CHROME = PADDING.top + PADDING.betweenRows + ACTIONS_HEIGHT + PADDING.bottom;
 
 /** Room the screen keeps free for the resting composer. It grows over the content, not into it. */
-export function composerRestingHeight(isConversationActive: boolean): number {
-  return (isConversationActive ? EXPANDED_CHROME + LINE_HEIGHT : PILL_HEIGHT) + GAP_BELOW;
+export function composerRestingHeight(isConversationActive: boolean, textScale = 1): number {
+  return (isConversationActive ? EXPANDED_CHROME + LINE_HEIGHT * textScale : PILL_HEIGHT) + GAP_BELOW;
 }
 
 export type ComposerProps = {
@@ -75,7 +74,8 @@ export function Composer({
 }: ComposerProps) {
   const theme = useTheme();
   const styles = useStyles();
-  const { text: t } = usePreferences();
+  const { text: t, textScale } = usePreferences();
+  const lineHeight = LINE_HEIGHT * textScale;
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const inputRef = useRef<TextInputInstance>(null);
   // Leaves room for the header and keyboard on small phones; longer text scrolls inside the field.
@@ -94,7 +94,7 @@ export function Composer({
   /** Covers hardware keyboards, which never move the on-screen one. */
   const focusFade = useSharedValue(0);
   const active = useSharedValue(isConversationActive ? 1 : 0);
-  const inputHeight = useSharedValue(LINE_HEIGHT);
+  const inputHeight = useSharedValue(lineHeight);
 
   useEffect(() => {
     active.set(withTiming(isConversationActive ? 1 : 0, { duration: 250 }));
@@ -105,13 +105,13 @@ export function Composer({
   );
   const open = useDerivedValue(() => Math.max(focus.get(), active.get()));
   const expandedField = useDerivedValue(() =>
-    interpolate(focus.get(), [0, 1], [LINE_HEIGHT, Math.min(inputHeight.get(), maxFieldHeight)]),
+    interpolate(focus.get(), [0, 1], [lineHeight, Math.min(inputHeight.get(), maxFieldHeight)]),
   );
   const shellHeight = useDerivedValue(() =>
     interpolate(open.get(), [0, 1], [PILL_HEIGHT, EXPANDED_CHROME + expandedField.get()]),
   );
 
-  const restingHeight = composerRestingHeight(isConversationActive) - GAP_BELOW;
+  const restingHeight = composerRestingHeight(isConversationActive, textScale) - GAP_BELOW;
   useAnimatedReaction(
     () => Math.max(shellHeight.get() - restingHeight, 0),
     (value) => growth.set(value),
@@ -126,7 +126,7 @@ export function Composer({
   }));
   // Keeps the first line centered in the pill and at the top once expanded.
   const lineStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: interpolate(open.get(), [0, 1], [(PILL_FIELD_HEIGHT - LINE_HEIGHT) / 2, 0]) }],
+    transform: [{ translateY: interpolate(open.get(), [0, 1], [(PILL_FIELD_HEIGHT - lineHeight) / 2, 0]) }],
   }));
   const inputStyle = useAnimatedStyle(() => ({ opacity: focus.get() }));
   const previewStyle = useAnimatedStyle(() => ({ opacity: isEmpty ? 1 : 1 - focus.get() }));
@@ -169,12 +169,12 @@ export function Composer({
             accessibilityRole="button"
             accessibilityLabel={hasText ? t('Envoyer', 'Send') : t('Mode vocal', 'Voice mode')}
             onPress={() => (hasText ? onSend?.() : onVoice?.())}
-            style={[styles.control, hasText ? styles.send : styles.voice]}
+            style={[styles.control, hasText ? { backgroundColor: theme.sendFill } : styles.voice]}
           >
             <AppIcon
               name={hasText ? 'arrow-up' : 'waveform'}
               size={18}
-              color={hasText ? brand.white : theme.voiceIcon}
+              color={hasText ? theme.sendIcon : theme.voiceIcon}
             />
           </Pressable>
         </Animated.View>
@@ -183,14 +183,14 @@ export function Composer({
         <Animated.View style={[styles.field, fieldStyle]} pointerEvents="box-none">
           <Animated.View style={lineStyle} pointerEvents="box-none">
             <Animated.View style={inputStyle} pointerEvents="box-none">
-              <TextInput
+              <ScaledTextInput
                 ref={inputRef}
                 accessibilityLabel={placeholder}
                 value={text}
                 onChangeText={onChangeText}
                 // A fixed width: the text never re-wraps while the field around it animates.
-                style={[styles.input, { width: inputWidth, maxHeight: maxFieldHeight }]}
-                onLayout={(event) => inputHeight.set(Math.max(event.nativeEvent.layout.height, LINE_HEIGHT))}
+                style={[styles.input, { width: inputWidth, maxHeight: maxFieldHeight, minHeight: lineHeight }]}
+                onLayout={(event) => inputHeight.set(Math.max(event.nativeEvent.layout.height, lineHeight))}
                 multiline
                 onFocus={() => {
                   ownsKeyboard.set(1);
@@ -209,13 +209,13 @@ export function Composer({
               aria-hidden
               importantForAccessibility="no-hide-descendants"
             >
-              <Text
+              <ScaledText
                 style={[styles.previewText, isEmpty && styles.placeholderText]}
                 numberOfLines={1}
                 ellipsizeMode="tail"
               >
                 {isEmpty ? placeholder : text.trim().replace(/\s+/g, ' ')}
-              </Text>
+              </ScaledText>
             </Animated.View>
           </Animated.View>
         </Animated.View>
@@ -245,8 +245,8 @@ function ComposerModelChip({
       onPress={onPress}
       style={styles.modelChip}
     >
-      <Text style={styles.modelName}>{parts.name}</Text>
-      {effortLabel ? <Text style={styles.modelEffort}>{effortLabel}</Text> : null}
+      <ScaledText style={styles.modelName}>{parts.name}</ScaledText>
+      {effortLabel ? <ScaledText style={styles.modelEffort}>{effortLabel}</ScaledText> : null}
     </Pressable>
   );
 }
@@ -306,9 +306,6 @@ const useStyles = createThemedStyles((theme) => StyleSheet.create({
     borderRadius: CONTROL_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  send: {
-    backgroundColor: brand.spark,
   },
   voice: {
     backgroundColor: theme.voiceFill,

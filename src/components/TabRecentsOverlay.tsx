@@ -1,9 +1,14 @@
+import { ScaledText } from './ScaledText';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useConversation } from '../chat/conversation';
 import { tabNewItemTitle, tabRecentItems, tabTitle } from '../data/tabs';
 import { usePreferences } from '../preferences';
-import { brand, createThemedStyles } from '../theme';
+import { createThemedStyles, useTheme } from '../theme';
 import type { AppTab, TabRecentItem } from '../types';
 
 type Props = {
@@ -15,6 +20,7 @@ type Props = {
 
 export function TabRecentsOverlay({ tab, onSelect, onNewItem, onDismiss }: Props) {
   const styles = useStyles();
+  const theme = useTheme();
   const { text, language } = usePreferences();
   const conversation = useConversation();
   const items = tabRecentItems(tab, text, conversation.projects);
@@ -28,13 +34,13 @@ export function TabRecentsOverlay({ tab, onSelect, onNewItem, onDismiss }: Props
         accessibilityRole="button"
       />
       <View style={styles.sheet}>
-        <Text
+        <ScaledText
           key={language}
           style={styles.header}
           accessibilityRole="header"
         >
           {tabTitle(tab, text)}
-        </Text>
+        </ScaledText>
 
         {items.map((item) => (
           <Pressable
@@ -43,8 +49,8 @@ export function TabRecentsOverlay({ tab, onSelect, onNewItem, onDismiss }: Props
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
             accessibilityRole="button"
           >
-            <Text style={styles.rowTitle}>{item.title}</Text>
-            <Text style={styles.rowSubtitle}>{item.subtitle}</Text>
+            <ScaledText style={styles.rowTitle}>{item.title}</ScaledText>
+            <ScaledText style={styles.rowSubtitle}>{item.subtitle}</ScaledText>
           </Pressable>
         ))}
 
@@ -55,7 +61,7 @@ export function TabRecentsOverlay({ tab, onSelect, onNewItem, onDismiss }: Props
           style={({ pressed }) => [styles.newRow, pressed && styles.rowPressed]}
           accessibilityRole="button"
         >
-          <Text style={styles.newLabel}>{tabNewItemTitle(tab, text)}</Text>
+          <ScaledText style={[styles.newLabel, { color: theme.accent }]}>{tabNewItemTitle(tab, text)}</ScaledText>
         </Pressable>
       </View>
     </View>
@@ -121,6 +127,6 @@ const useStyles = createThemedStyles((theme) => StyleSheet.create({
   newLabel: {
     fontSize: 16,
     fontWeight: '600',
-    color: brand.spark,
+    color: '#D97757',
   },
 }));

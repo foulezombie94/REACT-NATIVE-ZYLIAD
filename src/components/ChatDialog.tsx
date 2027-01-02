@@ -1,3 +1,4 @@
+import { ScaledText, ScaledTextInput } from './ScaledText';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -5,8 +6,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -62,11 +61,11 @@ export function ChatDialog({ mode, title, onConfirm, onDismiss }: Props) {
         accessibilityLabel={text('Annuler', 'Cancel')}
       />
       <View style={styles.card} accessibilityViewIsModal>
-        <Text style={styles.heading} accessibilityRole="header">
+        <ScaledText style={styles.heading} accessibilityRole="header">
           {renaming ? text('Renommer la discussion', 'Rename chat') : text('Supprimer la discussion ?', 'Delete chat?')}
-        </Text>
+        </ScaledText>
         {renaming ? (
-          <TextInput
+          <ScaledTextInput
             value={value}
             onChangeText={setValue}
             accessibilityLabel={text('Nom de la discussion', 'Chat name')}
@@ -79,17 +78,17 @@ export function ChatDialog({ mode, title, onConfirm, onDismiss }: Props) {
             onSubmitEditing={() => void confirm()}
           />
         ) : (
-          <Text style={styles.body}>
+          <ScaledText style={styles.body}>
             {text(
               `« ${title} » sera supprimée définitivement.`,
               `“${title}” will be permanently deleted.`,
             )}
-          </Text>
+          </ScaledText>
         )}
         {failed ? (
-          <Text style={styles.error} accessibilityRole="alert">
+          <ScaledText style={styles.error} accessibilityRole="alert">
             {text('Échec. Vérifiez votre connexion et réessayez.', 'That didn’t work. Check your connection and try again.')}
-          </Text>
+          </ScaledText>
         ) : null}
         <View style={styles.actions}>
           <Pressable
@@ -97,7 +96,7 @@ export function ChatDialog({ mode, title, onConfirm, onDismiss }: Props) {
             accessibilityRole="button"
             style={({ pressed }) => [styles.button, styles.cancel, pressed && styles.pressed]}
           >
-            <Text style={styles.cancelText}>{text('Annuler', 'Cancel')}</Text>
+            <ScaledText style={styles.cancelText}>{text('Annuler', 'Cancel')}</ScaledText>
           </Pressable>
           <Pressable
             onPress={() => void confirm()}
@@ -113,9 +112,9 @@ export function ChatDialog({ mode, title, onConfirm, onDismiss }: Props) {
             {busy ? (
               <ActivityIndicator color={renaming ? theme.voiceIcon : '#FFFFFF'} />
             ) : (
-              <Text style={renaming ? styles.saveText : styles.deleteText}>
+              <ScaledText style={renaming ? styles.saveText : styles.deleteText}>
                 {renaming ? text('Enregistrer', 'Save') : text('Supprimer', 'Delete')}
-              </Text>
+              </ScaledText>
             )}
           </Pressable>
         </View>

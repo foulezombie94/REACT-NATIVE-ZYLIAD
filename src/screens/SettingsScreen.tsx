@@ -1,29 +1,34 @@
+import { ScaledText } from '../components/ScaledText';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassCircleButton } from '../components/GlassCircleButton';
 import { usePreferences } from '../preferences';
 import { formatCredits } from './settings/creditsFormat';
 import { languageNativeName } from './settings/language';
 import {
-  AboutSettingsPage,
-  AppearanceSettingsPage,
   CreditsSettingsPage,
-  GenerationSettingsPage,
-  LanguageSettingsPage,
   NotificationSettingsPage,
   PrivacySettingsPage,
-  ProfileSettingsPage,
 } from './settings/SettingsPages';
+import { AppearanceSettingsPage } from './settings/AppearanceSettingsPage';
+import { GenerationSettingsPage } from './settings/GenerationSettingsPage';
+import { LanguageSettingsPage } from './settings/LanguageSettingsPage';
+import { ProfileSettingsPage } from './settings/ProfileSettingsPage';
 import {
+  SettingsAccountRow,
+  SettingsActionRow,
   SettingsNavRow,
-  SettingsPrimaryButton,
   SettingsSection,
   SettingsToggleRow,
-  settingsIconTints,
   useSettingsColors,
   withDividers,
 } from './settings/SettingsUi';
+import { SettingsInfoButton } from './settings/SettingsInfoButton';
 import { useBindSessionPreferences, useSession } from '../api/session';
 import { AppIcon } from '../components/AppIcon';
 
@@ -34,8 +39,7 @@ export type SettingsRoute =
   | 'language'
   | 'appearance'
   | 'notifications'
-  | 'privacy'
-  | 'about';
+  | 'privacy';
 
 export type SettingsScreenProps = {
   onClose: () => void;
@@ -102,98 +106,95 @@ export function SettingsScreen({ onClose, onSignIn }: SettingsScreenProps) {
         return <NotificationSettingsPage onBack={pop} />;
       case 'privacy':
         return <PrivacySettingsPage onBack={pop} />;
-      case 'about':
-        return <AboutSettingsPage onBack={pop} />;
     }
   }
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <Text style={[styles.largeTitle, { color: colors.label }]}>{text('Paramètres', 'Settings')}</Text>
-        <GlassCircleButton
-          accessibilityLabel={text('Fermer', 'Close')}
-          onPress={onClose}
-          style={styles.close}
-        >
-          <AppIcon name="close" size={24} color={colors.label} />
-        </GlassCircleButton>
+      <View style={styles.headerBar}>
+        <View style={styles.header}>
+          <View style={styles.headerSide}>
+            <GlassCircleButton
+              accessibilityLabel={text('Fermer', 'Close')}
+              onPress={onClose}
+            >
+              <AppIcon name="close" size={18} color={colors.label} />
+            </GlassCircleButton>
+          </View>
+          <ScaledText style={[styles.headerTitle, { color: colors.label }]}>{text('Paramètres', 'Settings')}</ScaledText>
+          <View style={[styles.headerSide, styles.headerSideEnd]}>
+            <SettingsInfoButton />
+          </View>
+        </View>
       </View>
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 28 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <SettingsSection title={text('Compte', 'Account')}>
-          {withDividers([
-            <SettingsNavRow
-              key="profile"
-              icon="person-circle"
-              tint={settingsIconTints.profile}
-              title={text('Profil', 'Profile')}
-              value={session.displayName}
-              onPress={() => push('profile')}
-            />,
-            <SettingsNavRow
-              key="credits"
-              icon="card"
-              tint={settingsIconTints.credits}
-              title={text('Crédits', 'Credits')}
-              value={creditsValue}
-              onPress={() => push('credits')}
-            />,
-          ])}
+        <SettingsSection>
+          <SettingsAccountRow
+            name={
+              session.displayName?.trim() ||
+              session.email?.split('@')[0] ||
+              text('Invité', 'Guest')
+            }
+            subtitle={
+              session.isSignedIn
+                ? session.email ?? text('Compte Zyliad', 'Zyliad account')
+                : text('Connectez-vous pour ouvrir votre compte', 'Sign in to open your account')
+            }
+            onPress={() => push('profile')}
+          />
         </SettingsSection>
 
-        <SettingsSection title={text('Studio', 'Studio')}>
+        <SettingsSection title={text('Compte', 'Account')}>
+          <SettingsNavRow
+            icon="card-outline"
+            title={text('Crédits', 'Credits')}
+            value={creditsValue}
+            onPress={() => push('credits')}
+          />
+        </SettingsSection>
+
+        <SettingsSection title={text('Général', 'General')}>
           {withDividers([
             <SettingsNavRow
               key="generation"
-              icon="film"
-              tint={settingsIconTints.generation}
+              icon="film-outline"
               title={text('Génération', 'Generation')}
               onPress={() => push('generation')}
             />,
             <SettingsNavRow
               key="language"
-              icon="globe"
-              tint={settingsIconTints.language}
+              icon="globe-outline"
               title={text('Langue', 'Language')}
               value={languageNativeName(language)}
               onPress={() => push('language')}
             />,
-          ])}
-        </SettingsSection>
-
-        <SettingsSection title={text('Préférences', 'Preferences')}>
-          {withDividers([
             <SettingsNavRow
               key="appearance"
               icon="contrast"
-              tint={settingsIconTints.appearance}
               title={text('Apparence', 'Appearance')}
               value={appearanceLabel}
               onPress={() => push('appearance')}
             />,
             <SettingsNavRow
               key="notifications"
-              icon="notifications"
-              tint={settingsIconTints.notifications}
+              icon="notifications-outline"
               title="Notifications"
               onPress={() => push('notifications')}
             />,
             <SettingsNavRow
               key="privacy"
-              icon="lock-closed"
-              tint={settingsIconTints.privacy}
+              icon="lock-closed-outline"
               title={text('Confidentialité', 'Privacy')}
               onPress={() => push('privacy')}
             />,
             <SettingsToggleRow
               key="haptics"
               icon="phone-portrait-outline"
-              tint={settingsIconTints.haptics}
               title={text('Retour haptique', 'Haptic feedback')}
               value={hapticsEnabled}
               onValueChange={setHapticsEnabled}
@@ -202,16 +203,8 @@ export function SettingsScreen({ onClose, onSignIn }: SettingsScreenProps) {
         </SettingsSection>
 
         <SettingsSection>
-          <SettingsNavRow
-            icon="information-circle"
-            tint={settingsIconTints.about}
-            title={text('À propos de Zyliad AI', 'About Zyliad AI')}
-            onPress={() => push('about')}
-          />
-        </SettingsSection>
-
-        <SettingsSection>
-          <SettingsPrimaryButton
+          <SettingsActionRow
+            icon={session.isSignedIn ? 'log-out-outline' : 'log-in-outline'}
             title={session.isSignedIn ? text('Se déconnecter', 'Log out') : text('Se connecter', 'Sign in')}
             destructive={session.isSignedIn}
             onPress={() => {
@@ -232,21 +225,35 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
+  headerBar: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+  },
   header: {
     flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 8,
+    minHeight: 54,
+  },
+  headerSide: {
+    width: 44,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+  },
+  headerSideEnd: {
     alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 12,
   },
-  largeTitle: {
+  headerTitle: {
     flex: 1,
-    fontSize: 34,
-    fontWeight: '700',
-    letterSpacing: 0.3,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '600',
   },
-  close: {
-    marginBottom: 4,
+  scrollContent: {
+    paddingTop: 8,
   },
 });

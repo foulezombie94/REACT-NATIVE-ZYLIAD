@@ -1,3 +1,4 @@
+import { ScaledText, ScaledTextInput } from '../components/ScaledText';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -6,8 +7,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   type TextInputInstance,
 } from 'react-native';
@@ -81,10 +80,10 @@ export function LoginScreen({ onClose }: Props) {
   return (
     <KeyboardAvoidingView
       style={styles.root}
-      // iOS insets the ScrollView itself, which stays correct inside a page sheet.
+      // iOS insets the ScrollView itself, which stays correct on a full-screen modal.
       behavior={Platform.OS === 'android' ? 'padding' : undefined}
     >
-      <View style={[styles.topBar, { paddingTop: Platform.OS === 'ios' ? 16 : insets.top + 12 }]}>
+      <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
         <GlassCircleButton accessibilityLabel={text('Fermer', 'Close')} onPress={onClose}>
           <AppIcon name="close" size={24} color={theme.icon} />
         </GlassCircleButton>
@@ -98,18 +97,18 @@ export function LoginScreen({ onClose }: Props) {
         showsVerticalScrollIndicator={false}
       >
         <ZyliadMark size={52} />
-        <Text style={styles.title} accessibilityRole="header">
+        <ScaledText style={styles.title} accessibilityRole="header">
           {text('Connectez-vous à Zyliad', 'Sign in to Zyliad')}
-        </Text>
-        <Text style={styles.subtitle}>
+        </ScaledText>
+        <ScaledText style={styles.subtitle}>
           {text('Retrouvez vos projets et vos crédits.', 'Get back to your projects and credits.')}
-        </Text>
+        </ScaledText>
 
         <View style={styles.form}>
           <View style={styles.field}>
-            <Text style={styles.label}>{text('E-mail', 'Email')}</Text>
+            <ScaledText style={styles.label}>{text('E-mail', 'Email')}</ScaledText>
             <View style={[styles.inputBox, focusedField === 'email' && styles.inputBoxFocused]}>
-              <TextInput
+              <ScaledTextInput
                 value={email}
                 onChangeText={setEmail}
                 onFocus={() => setFocusedField('email')}
@@ -133,9 +132,9 @@ export function LoginScreen({ onClose }: Props) {
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>{text('Mot de passe', 'Password')}</Text>
+            <ScaledText style={styles.label}>{text('Mot de passe', 'Password')}</ScaledText>
             <View style={[styles.inputBox, focusedField === 'password' && styles.inputBoxFocused]}>
-              <TextInput
+              <ScaledTextInput
                 ref={passwordRef}
                 value={password}
                 onChangeText={setPassword}
@@ -175,7 +174,7 @@ export function LoginScreen({ onClose }: Props) {
           {notice ? (
             <View style={styles.notice} accessibilityRole="alert" accessibilityLiveRegion="polite">
               <AppIcon name="alert-circle-outline" size={18} color={theme.error} />
-              <Text style={styles.noticeText}>{notice}</Text>
+              <ScaledText style={styles.noticeText}>{notice}</ScaledText>
             </View>
           ) : null}
 
@@ -194,7 +193,7 @@ export function LoginScreen({ onClose }: Props) {
             {submitting ? (
               <ActivityIndicator color={theme.voiceIcon} />
             ) : (
-              <Text style={styles.submitText}>{text('Se connecter', 'Sign in')}</Text>
+              <ScaledText style={styles.submitText}>{text('Se connecter', 'Sign in')}</ScaledText>
             )}
           </Pressable>
         </View>
@@ -225,7 +224,7 @@ const useStyles = createThemedStyles((theme) => StyleSheet.create({
     marginTop: 12,
     fontSize: 30,
     lineHeight: 36,
-    fontFamily: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' }),
+    fontFamily: 'Geist',
     color: theme.greeting,
     textAlign: 'center',
   },

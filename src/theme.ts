@@ -1,4 +1,5 @@
 import { useColorScheme } from 'react-native';
+import { resolveAccent, type AccentTheme } from './data/accent';
 import { usePreferences } from './preferences';
 
 /** Colors that stay the same in both schemes. */
@@ -31,6 +32,8 @@ const light = {
   // Floating circle buttons
   neutralFill: '#ECECEA',
   glassBorder: 'rgba(255,255,255,0.7)',
+  clearGlassFill: 'rgba(255,255,255,0.58)',
+  clearGlassBorder: 'rgba(0,0,0,0.10)',
   // Composer
   composerShadow: 'rgba(0,0,0,0.07)',
   chipFill: '#F4F4F2',
@@ -52,9 +55,9 @@ const light = {
   sidebarRow: '#383735',
 };
 
-export type Theme = typeof light;
+export type Theme = typeof light & AccentTheme;
 
-const dark: Theme = {
+const dark: typeof light = {
   scheme: 'dark',
   background: '#1A1A18',
   surface: '#2A2A27',
@@ -77,6 +80,8 @@ const dark: Theme = {
   toggleOff: '#4A4A46',
   neutralFill: '#3A3A36',
   glassBorder: 'rgba(255,255,255,0.08)',
+  clearGlassFill: 'rgba(255,255,255,0.10)',
+  clearGlassBorder: 'rgba(255,255,255,0.18)',
   composerShadow: 'rgba(0,0,0,0.35)',
   chipFill: '#3A3A36',
   voiceFill: '#F5F4F0',
@@ -94,17 +99,28 @@ const dark: Theme = {
   sidebarRow: '#E6E4DF',
 };
 
+function withAccent(base: typeof light, accentId: Parameters<typeof resolveAccent>[0]): Theme {
+  return { ...base, ...resolveAccent(accentId, base.scheme, base) };
+}
+
+export function themeForScheme(scheme: 'light' | 'dark'): Theme {
+  return withAccent(scheme === 'dark' ? dark : light, 'default');
+}
+
 /** Resolves the Appearance setting (system / light / dark) to a palette. */
 export function useTheme(): Theme {
-  const { appearance } = usePreferences();
+  const { appearance, accentColor } = usePreferences();
   const system = useColorScheme();
-  const scheme = appearance === 'system' ? system : appearance;
-  return scheme === 'dark' ? dark : light;
+  const scheme = appearance === 'system' ? (system === 'dark' ? 'dark' : 'light') : appearance;
+  return withAccent(scheme === 'dark' ? dark : light, accentColor);
 }
 
 /** Builds both stylesheets once and returns a hook that picks the active one. */
 export function createThemedStyles<T>(factory: (theme: Theme) => T): () => T {
-  const sheets = { light: factory(light), dark: factory(dark) };
+  const sheets = {
+    light: factory(withAccent(light, 'default')),
+    dark: factory(withAccent(dark, 'default')),
+  };
   return function useThemedStyles() {
     return sheets[useTheme().scheme];
   };

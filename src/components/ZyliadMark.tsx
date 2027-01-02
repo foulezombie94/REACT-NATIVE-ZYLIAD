@@ -1,8 +1,7 @@
+import { ScaledText } from './ScaledText';
 import React from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { brand } from '../theme';
-
-const serifFamily = Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' });
 
 type ZyliadMarkProps = {
   size?: number;
@@ -15,7 +14,7 @@ export function ZyliadMark({ size = 32 }: ZyliadMarkProps) {
       accessible={false}
       importantForAccessibility="no-hide-descendants"
     >
-      <Text style={[styles.mark, { fontSize: size * 0.72, lineHeight: size }]}>Z</Text>
+      <ScaledText style={[styles.mark, { fontSize: size * 0.72, lineHeight: size }]}>Z</ScaledText>
     </View>
   );
 }
@@ -26,7 +25,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   mark: {
-    fontFamily: serifFamily,
+    fontFamily: 'Geist',
     fontWeight: '400',
     color: brand.spark,
   },

@@ -4,7 +4,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type ScrollViewInstance,
 } from 'react-native';
@@ -12,6 +11,7 @@ import { KeyboardChatScrollView } from 'react-native-keyboard-controller';
 import type { SharedValue } from 'react-native-reanimated';
 import type { ChatTurn } from '../chat/conversation';
 import { splitMatches } from '../chat/search';
+import { ScaledText } from '../components/ScaledText';
 import { usePreferences } from '../preferences';
 import { createThemedStyles, useTheme } from '../theme';
 
@@ -81,23 +81,28 @@ export function ChatTranscript({
               accessibilityLabel={isUser ? text('Vous', 'You') : 'Zyliad'}
             >
               {isUser ? <View style={styles.spacer} /> : null}
-              <View style={[styles.bubble, isUser ? styles.userBubble : styles.assistantBubble]}>
-                <Text style={styles.bubbleText}>
+              <View
+                style={[
+                  styles.bubble,
+                  isUser ? { backgroundColor: theme.userBubble } : styles.assistantBubble,
+                ]}
+              >
+                <ScaledText style={[styles.bubbleText, isUser && { color: theme.userBubbleText }]}>
                   {searchQuery
                     ? splitMatches(turn.content, searchQuery).map((part, index) =>
                         part.match ? (
-                          <Text
+                          <ScaledText
                             key={index}
                             style={turn.id === activeMatchId ? styles.matchActive : styles.match}
                           >
                             {part.text}
-                          </Text>
+                          </ScaledText>
                         ) : (
                           part.text
                         ),
                       )
                     : turn.content}
-                </Text>
+                </ScaledText>
               </View>
               {isUser ? null : <View style={styles.spacer} />}
             </View>
@@ -109,17 +114,17 @@ export function ChatTranscript({
         {isSending ? (
           <View style={styles.sendingRow}>
             <ActivityIndicator size="small" color={theme.placeholder} />
-            <Text style={styles.sendingText}>{text('Zyliad écrit…', 'Zyliad is writing…')}</Text>
+            <ScaledText style={styles.sendingText}>{text('Zyliad écrit…', 'Zyliad is writing…')}</ScaledText>
           </View>
         ) : null}
 
-        {chatError ? <Text style={styles.error}>{chatError}</Text> : null}
+        {chatError ? <ScaledText style={styles.error}>{chatError}</ScaledText> : null}
 
         {!isSending && suggestions.length > 0 ? (
           <View style={styles.suggestions}>
             {suggestions.map((suggestion) => (
               <View key={suggestion} style={styles.suggestionChip}>
-                <Text style={styles.suggestionText}>{suggestion}</Text>
+                <ScaledText style={styles.suggestionText}>{suggestion}</ScaledText>
               </View>
             ))}
           </View>

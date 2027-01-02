@@ -1,5 +1,10 @@
+import { ScaledText } from './ScaledText';
 import React, { useEffect } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { refreshProjects, useConversation } from '../chat/conversation';
 import { statusLabel } from '../data/sidebar';
@@ -30,23 +35,23 @@ export function TabPlaceholder({ tab }: Props) {
   if (tab === 'projects') {
     return (
       <View style={styles.projectsRoot}>
-        <Text style={[styles.projectsTitle, { paddingTop: Math.max(insets.top, 8) + 52 }]}>{tabTitle(tab, text)}</Text>
+        <ScaledText style={[styles.projectsTitle, { paddingTop: Math.max(insets.top, 8) + 52 }]}>{tabTitle(tab, text)}</ScaledText>
         {conversation.isLoadingProjects && conversation.projects.length === 0 ? (
-          <Text style={styles.status}>{text('Chargement des projets…', 'Loading projects…')}</Text>
+          <ScaledText style={styles.status}>{text('Chargement des projets…', 'Loading projects…')}</ScaledText>
         ) : conversation.projectsError && conversation.projects.length === 0 ? (
-          <Text style={styles.status}>{conversation.projectsError}</Text>
+          <ScaledText style={styles.status}>{conversation.projectsError}</ScaledText>
         ) : conversation.projects.length === 0 ? (
-          <Text style={styles.status}>{text('Aucun projet pour le moment.', 'No projects yet.')}</Text>
+          <ScaledText style={styles.status}>{text('Aucun projet pour le moment.', 'No projects yet.')}</ScaledText>
         ) : (
           <ScrollView contentContainerStyle={styles.projectList}>
             {conversation.projects.map((project) => (
               <View key={project.id} style={styles.projectRow}>
-                <Text style={styles.projectTitle}>{project.title}</Text>
-                <Text style={styles.projectStatus}>{statusLabel(project.status, text)}</Text>
+                <ScaledText style={styles.projectTitle}>{project.title}</ScaledText>
+                <ScaledText style={styles.projectStatus}>{statusLabel(project.status, text)}</ScaledText>
                 {project.prompt ? (
-                  <Text style={styles.projectPrompt} numberOfLines={2}>
+                  <ScaledText style={styles.projectPrompt} numberOfLines={2}>
                     {project.prompt}
-                  </Text>
+                  </ScaledText>
                 ) : null}
               </View>
             ))}
@@ -61,8 +66,8 @@ export function TabPlaceholder({ tab }: Props) {
       <View style={styles.iconWrap}>
         <TabIcon tab={tab} selected />
       </View>
-      <Text style={styles.title}>{tabTitle(tab, text)}</Text>
-      <Text style={styles.copy}>{tabPlaceholderCopy(tab, text)}</Text>
+      <ScaledText style={styles.title}>{tabTitle(tab, text)}</ScaledText>
+      <ScaledText style={styles.copy}>{tabPlaceholderCopy(tab, text)}</ScaledText>
     </View>
   );
 }
@@ -81,7 +86,7 @@ const useStyles = createThemedStyles((theme) => StyleSheet.create({
   },
   title: {
     fontSize: 28,
-    fontFamily: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' }),
+    fontFamily: 'Geist',
     color: theme.greeting,
     marginBottom: 10,
   },
@@ -97,7 +102,7 @@ const useStyles = createThemedStyles((theme) => StyleSheet.create({
   },
   projectsTitle: {
     fontSize: 28,
-    fontFamily: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia' }),
+    fontFamily: 'Geist',
     color: theme.greeting,
     paddingHorizontal: 22,
     paddingBottom: 16,

@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { clampTextScale, TEXT_SCALE_DEFAULT } from './components/ScaledText';
+import { isAccentId, type AccentId } from './data/accent';
 import { DEFAULT_COMPOSE_COLOR } from './data/avatar';
 import type { AppAppearance, AppLanguage, VideoFormat } from './types';
 
@@ -15,6 +17,8 @@ const KEYS = {
   instructions: 'zyliad.instructions',
   avatarColor: 'zyliad.avatarColor',
   composeColor: 'zyliad.composeColor',
+  textScale: 'zyliad.textScale',
+  accentColor: 'zyliad.accentColor',
 } as const;
 
 type PreferencesState = {
@@ -30,6 +34,8 @@ type PreferencesState = {
   /** null until the user picks one; the avatar then derives it from the initials. */
   avatarColor: string | null;
   composeColor: string;
+  accentColor: AccentId;
+  textScale: number;
   ready: boolean;
   text: (french: string, english: string) => string;
   setLanguage: (value: AppLanguage) => void;
@@ -43,6 +49,8 @@ type PreferencesState = {
   setInstructions: (value: string) => void;
   setAvatarColor: (value: string) => void;
   setComposeColor: (value: string) => void;
+  setAccentColor: (value: AccentId) => void;
+  setTextScale: (value: number) => void;
 };
 
 const PreferencesContext = createContext<PreferencesState | null>(null);
@@ -59,7 +67,11 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   const [instructions, setInstructionsState] = useState('');
   const [avatarColor, setAvatarColorState] = useState<string | null>(null);
   const [composeColor, setComposeColorState] = useState<string>(DEFAULT_COMPOSE_COLOR);
+  const [accentColor, setAccentColorState] = useState<AccentId>('default');
+  const [textScale, setTextScaleState] = useState(TEXT_SCALE_DEFAULT);
   const [ready, setReady] = useState(false);
+  const pendingTextScale = useRef<number | null>(null);
+  const textScaleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -84,6 +96,9 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       if (map[KEYS.instructions] != null) setInstructionsState(map[KEYS.instructions] ?? '');
       if (map[KEYS.avatarColor]) setAvatarColorState(map[KEYS.avatarColor]);
       setComposeColorState(map[KEYS.composeColor] ?? DEFAULT_COMPOSE_COLOR);
+      const storedAccent = map[KEYS.accentColor];
+      if (isAccentId(storedAccent)) setAccentColorState(storedAccent);
+      if (map[KEYS.textScale] != null) setTextScaleState(clampTextScale(Number(map[KEYS.textScale])));
       setReady(true);
     })();
   }, []);
@@ -91,6 +106,19 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   const persist = (key: string, value: string) => {
     void AsyncStorage.setItem(key, value);
   };
+
+  useEffect(
+    () => () => {
+      if (textScaleTimer.current) {
+        clearTimeout(textScaleTimer.current);
+        textScaleTimer.current = null;
+      }
+      if (pendingTextScale.current == null) return;
+      void AsyncStorage.setItem(KEYS.textScale, String(pendingTextScale.current));
+      pendingTextScale.current = null;
+    },
+    [],
+  );
 
   const value = useMemo<PreferencesState>(
     () => ({
@@ -105,6 +133,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       instructions,
       avatarColor,
       composeColor,
+      accentColor,
+      textScale,
       ready,
       text: (french, english) => (language === 'fr' ? french : english),
       setLanguage: (next) => {
@@ -151,6 +181,22 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         setComposeColorState(next);
         persist(KEYS.composeColor, next);
       },
+      setAccentColor: (next) => {
+        setAccentColorState(next);
+        persist(KEYS.accentColor, next);
+      },
+      setTextScale: (next) => {
+        const clamped = clampTextScale(next);
+        setTextScaleState(clamped);
+        pendingTextScale.current = clamped;
+        if (textScaleTimer.current) clearTimeout(textScaleTimer.current);
+        textScaleTimer.current = setTimeout(() => {
+          if (pendingTextScale.current == null) return;
+          persist(KEYS.textScale, String(pendingTextScale.current));
+          pendingTextScale.current = null;
+          textScaleTimer.current = null;
+        }, 160);
+      },
     }),
     [
       language,
@@ -164,6 +210,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       instructions,
       avatarColor,
       composeColor,
+      accentColor,
+      textScale,
       ready,
     ],
   );
