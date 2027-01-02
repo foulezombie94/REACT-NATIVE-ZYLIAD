@@ -1,4 +1,4 @@
-import { ScaledText } from './ScaledText';
+import { ScaledText, ScaledTextInput } from './ScaledText';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Animated,
@@ -13,9 +13,19 @@ import {
   UIManager,
   View,
 } from 'react-native';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { classifyError, errorMessage, errorTitle } from '../api/errors';
+import { useSession } from '../api/session';
+import { createProject, refreshProjects, useConversation } from '../chat/conversation';
+import { statusLabel } from '../data/sidebar';
+import { haptic } from '../haptics';
 import { usePreferences } from '../preferences';
 import { brand, createThemedStyles, useTheme } from '../theme';
+import type { ZyliadProject } from '../types';
 import { AppIcon, type AppIconName } from './AppIcon';
+import { tabBarHeight } from './TabBar';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -25,11 +35,7 @@ type AddToChatSheetProps = {
   onClose: () => void;
 };
 
-type Page = 'root' | 'style';
-
-type ChatStyle = 'normal' | 'learning' | 'concise' | 'explanatory' | 'formal';
-
-const STYLE_OPTIONS: ChatStyle[] = ['normal', 'learning', 'concise', 'explanatory', 'formal'];
+type Page = 'root' | 'projects' | 'create';
 
 const TOGGLE_BLUE = '#3380F5';
 
@@ -40,10 +46,17 @@ const TOGGLE_BLUE = '#3380F5';
 export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
   const theme = useTheme();
   const styles = useStyles();
-  const { text: t } = usePreferences();
+  const { text: t, language } = usePreferences();
+  const session = useSession();
+  const conversation = useConversation();
+  const insets = useSafeAreaInsets();
+  const barHeight = tabBarHeight(insets.bottom);
+  const keyboard = useReanimatedKeyboardAnimation();
   const [page, setPage] = useState<Page>('root');
   const [webSearchOn, setWebSearchOn] = useState(true);
-  const [style, setStyle] = useState<ChatStyle>('normal');
+  const [selectedProject, setSelectedProject] = useState<ZyliadProject | null>(null);
+  const [projectName, setProjectName] = useState('');
+  const [createIssue, setCreateIssue] = useState<ReturnType<typeof classifyError> | null>(null);
 
   const animate = () => {
     LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
@@ -61,6 +74,10 @@ export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
     }).start();
   }, [progress]);
 
+  const overlayLift = useAnimatedStyle(() => ({
+    paddingBottom: 10 + Math.max(-keyboard.height.get() - barHeight, 0),
+  }));
+
   const close = useCallback(() => {
     Animated.timing(progress, {
       toValue: 0,
@@ -71,12 +88,17 @@ export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
   }, [onClose, progress]);
 
   const back = useCallback(() => {
-    if (page === 'style') {
-      LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
-      setPage('root');
-    } else {
-      close();
+    if (page === 'create') {
+      animate();
+      setPage('projects');
+      return;
     }
+    if (page === 'projects') {
+      animate();
+      setPage('root');
+      return;
+    }
+    close();
   }, [close, page]);
 
   useEffect(() => {
@@ -87,16 +109,43 @@ export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
     return () => sub.remove();
   }, [back]);
 
-  const pickStyle = (option: ChatStyle) => {
-    setStyle(option);
+  useEffect(() => {
+    if (page === 'root') return;
+    const text = (french: string, english: string) => (language === 'fr' ? french : english);
+    void refreshProjects(text, session.isSignedIn);
+  }, [language, page, session.isSignedIn]);
+
+  const onAttachmentPress = close;
+
+  const openProjects = () => {
+    animate();
+    setPage('projects');
+  };
+
+  const pickProject = (project: ZyliadProject) => {
+    setSelectedProject(project);
     animate();
     setPage('root');
   };
 
-  const onAttachmentPress = close;
+  const submitProject = () => {
+    setCreateIssue(null);
+    void createProject(projectName, t)
+      .then((project) => {
+        setProjectName('');
+        setCreateIssue(null);
+        pickProject(project);
+      })
+      .catch((error) => {
+        setCreateIssue(classifyError(error));
+      });
+  };
+
+  const headerTitle =
+    page === 'create' ? t('Nouveau projet', 'New project') : t('Ajouter un projet', 'Add a project');
 
   return (
-    <View style={styles.overlay}>
+    <Reanimated.View style={[styles.overlay, overlayLift]}>
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={close}
@@ -112,81 +161,199 @@ export function AddToChatSheet({ onClose }: AddToChatSheetProps) {
           },
         ]}
       >
-        <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-            {page === 'style' ? (
-              <View style={styles.header}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('Retour', 'Back')}
-                  onPress={back}
-                  style={styles.headerButton}
-                >
-                  <AppIcon name="chevron-back" size={20} color={theme.icon} />
-                </Pressable>
-                <ScaledText style={styles.headerTitle}>{t('Choisir un style', 'Choose style')}</ScaledText>
+        <ScrollView
+          bounces={false}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+        >
+          {page !== 'root' ? (
+            <View style={styles.header}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('Retour', 'Back')}
+                onPress={() => {
+                  haptic('tap');
+                  back();
+                }}
+                style={styles.headerButton}
+              >
+                <AppIcon name="chevron-back" size={20} color={theme.icon} />
+              </Pressable>
+              <ScaledText style={styles.headerTitle}>{headerTitle}</ScaledText>
+            </View>
+          ) : null}
+
+          {page === 'root' ? (
+            <View style={styles.rootPage}>
+              <View style={styles.tilesRow}>
+                <AttachmentTile title={t('Caméra', 'Camera')} glyph="camera" onPress={onAttachmentPress} />
+                <AttachmentTile title={t('Photos', 'Photos')} glyph="photo" onPress={onAttachmentPress} />
+                <AttachmentTile title={t('Fichiers', 'Files')} glyph="doc" onPress={onAttachmentPress} />
               </View>
-            ) : null}
-            {page === 'root' ? (
-              <View style={styles.rootPage}>
-                <View style={styles.tilesRow}>
-                  <AttachmentTile title={t('Caméra', 'Camera')} glyph="camera" onPress={onAttachmentPress} />
-                  <AttachmentTile title={t('Photos', 'Photos')} glyph="photo" onPress={onAttachmentPress} />
-                  <AttachmentTile title={t('Fichiers', 'Files')} glyph="doc" onPress={onAttachmentPress} />
+
+              <View style={styles.card}>
+                <View style={styles.cardRow}>
+                  <RowIcon glyph="globe" />
+                  <ScaledText style={styles.rowLabel}>{t('Recherche web', 'Web search')}</ScaledText>
+                  <View style={styles.rowSpacer} />
+                  <Switch
+                    accessibilityLabel={t('Recherche web', 'Web search')}
+                    value={webSearchOn}
+                    onValueChange={(next) => {
+                      if (Platform.OS !== 'ios') haptic(next ? 'toggleOn' : 'toggleOff');
+                      setWebSearchOn(next);
+                    }}
+                    trackColor={{ false: theme.toggleOff, true: TOGGLE_BLUE }}
+                    thumbColor={brand.white}
+                    // iOS switches default to the top of the row.
+                    style={styles.switch}
+                  />
                 </View>
 
-                <View style={styles.card}>
-                  <View style={styles.cardRow}>
-                    <RowIcon glyph="globe" />
-                    <ScaledText style={styles.rowLabel}>{t('Recherche web', 'Web search')}</ScaledText>
-                    <View style={styles.rowSpacer} />
-                    <Switch
-                      accessibilityLabel={t('Recherche web', 'Web search')}
-                      value={webSearchOn}
-                      onValueChange={setWebSearchOn}
-                      trackColor={{ false: theme.toggleOff, true: TOGGLE_BLUE }}
-                      thumbColor={brand.white}
-                      // iOS switches default to the top of the row.
-                      style={styles.switch}
-                    />
-                  </View>
+                <View style={styles.divider} />
 
-                  <View style={styles.divider} />
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    haptic('tap');
+                    openProjects();
+                  }}
+                  style={styles.cardRow}
+                >
+                  <RowIcon glyph="folder" />
+                  <ScaledText style={styles.rowLabel}>{t('Ajouter un projet', 'Add a project')}</ScaledText>
+                  <View style={styles.rowSpacer} />
+                  {selectedProject ? (
+                    <ScaledText style={styles.rowValue} numberOfLines={1}>
+                      {selectedProject.title}
+                    </ScaledText>
+                  ) : null}
+                  <AppIcon name="chevron-forward" size={16} color={theme.placeholder} />
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
 
+          {page === 'projects' ? (
+            <View style={styles.projectPage}>
+              {!session.isSignedIn ? (
+                <ScaledText style={styles.status}>
+                  {t(
+                    'Connectez-vous depuis Paramètres pour voir vos projets.',
+                    'Sign in from Settings to see your projects.',
+                  )}
+                </ScaledText>
+              ) : (
+                <>
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => {
+                      haptic('tap');
                       animate();
-                      setPage('style');
+                      setPage('create');
                     }}
-                    style={styles.cardRow}
+                    style={styles.projectRow}
                   >
-                    <RowIcon glyph="leaf" />
-                    <ScaledText style={styles.rowLabel}>{t('Choisir un style', 'Choose style')}</ScaledText>
-                    <View style={styles.rowSpacer} />
-                    <ScaledText style={styles.rowValue}>{styleTitle(style, t)}</ScaledText>
-                    <AppIcon name="chevron-forward" size={16} color={theme.placeholder} />
+                    <View style={styles.newProjectIcon}>
+                      <AppIcon name="add" size={18} color={theme.icon} />
+                    </View>
+                    <ScaledText style={styles.projectTitle}>{t('Nouveau projet', 'New project')}</ScaledText>
                   </Pressable>
+                  {conversation.projects.length > 0 ? <View style={styles.styleDivider} /> : null}
+                  {conversation.isLoadingProjects && conversation.projects.length === 0 ? (
+                    <ScaledText style={styles.status}>
+                      {t('Chargement des projets…', 'Loading projects…')}
+                    </ScaledText>
+                  ) : null}
+                  {conversation.projectsIssue && conversation.projects.length === 0 ? (
+                    <View>
+                      <ScaledText style={styles.status}>
+                        {errorTitle(conversation.projectsIssue.kind, 'projects', t)}
+                      </ScaledText>
+                      <ScaledText style={styles.status}>
+                        {errorMessage(conversation.projectsIssue, 'projects', t)}
+                      </ScaledText>
+                    </View>
+                  ) : null}
+                  {conversation.projects.map((project, index) => (
+                    <View key={project.id}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          haptic('select');
+                          pickProject(project);
+                        }}
+                        style={styles.projectRow}
+                      >
+                        <View style={styles.projectCopy}>
+                          <ScaledText style={styles.projectTitle}>{project.title}</ScaledText>
+                          <ScaledText style={styles.projectStatus}>
+                            {statusLabel(project.status, t)}
+                          </ScaledText>
+                        </View>
+                        {selectedProject?.id === project.id ? (
+                          <AppIcon name="checkmark" size={18} color={TOGGLE_BLUE} />
+                        ) : null}
+                      </Pressable>
+                      {index < conversation.projects.length - 1 ? <View style={styles.styleDivider} /> : null}
+                    </View>
+                  ))}
+                  {!conversation.isLoadingProjects &&
+                  !conversation.projectsIssue &&
+                  conversation.projects.length === 0 ? (
+                    <ScaledText style={styles.status}>
+                      {t('Aucun projet pour le moment.', 'No projects yet.')}
+                    </ScaledText>
+                  ) : null}
+                </>
+              )}
+            </View>
+          ) : null}
+
+          {page === 'create' ? (
+            <View style={styles.createPage}>
+              <ScaledTextInput
+                value={projectName}
+                onChangeText={setProjectName}
+                placeholder={t('Nom du projet', 'Project name')}
+                placeholderTextColor={theme.placeholder}
+                accessibilityLabel={t('Nom du projet', 'Project name')}
+                style={styles.nameInput}
+                keyboardAppearance={theme.scheme}
+                autoFocus
+                maxLength={80}
+                returnKeyType="done"
+                onSubmitEditing={submitProject}
+              />
+              {createIssue ? (
+                <View accessibilityRole="alert">
+                  <ScaledText style={styles.status}>
+                    {errorTitle(createIssue.kind, 'createProject', t)}
+                  </ScaledText>
+                  <ScaledText style={styles.status}>
+                    {errorMessage(createIssue, 'createProject', t)}
+                  </ScaledText>
                 </View>
-              </View>
-            ) : (
-              <View style={styles.stylePage}>
-                {STYLE_OPTIONS.map((option, index) => (
-                  <View key={option}>
-                    <Pressable accessibilityRole="button" onPress={() => pickStyle(option)} style={styles.styleRow}>
-                      <View style={styles.styleCopy}>
-                        <ScaledText style={styles.styleTitle}>{styleTitle(option, t)}</ScaledText>
-                        <ScaledText style={styles.styleSubtitle}>{styleSubtitle(option, t)}</ScaledText>
-                      </View>
-                      {style === option ? <AppIcon name="checkmark" size={18} color={TOGGLE_BLUE} /> : null}
-                    </Pressable>
-                    {index < STYLE_OPTIONS.length - 1 ? <View style={styles.styleDivider} /> : null}
-                  </View>
-                ))}
-              </View>
-            )}
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: projectName.trim().length === 0 }}
+                disabled={projectName.trim().length === 0}
+                onPress={() => {
+                  if (projectName.trim().length === 0) return;
+                  haptic('confirm');
+                  submitProject();
+                }}
+                style={[styles.createButton, projectName.trim().length === 0 && styles.createButtonDisabled]}
+              >
+                <ScaledText style={styles.createButtonLabel}>{t('Créer', 'Create')}</ScaledText>
+              </Pressable>
+            </View>
+          ) : null}
         </ScrollView>
       </Animated.View>
-    </View>
+    </Reanimated.View>
   );
 }
 
@@ -201,22 +368,36 @@ function AttachmentTile({
 }) {
   const styles = useStyles();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={styles.tile}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      onPress={() => {
+        haptic('tap');
+        onPress();
+      }}
+      style={styles.tile}
+    >
       <RowIcon glyph={glyph} large />
       <ScaledText style={styles.tileTitle}>{title}</ScaledText>
     </Pressable>
   );
 }
 
-const ROW_ICONS: Record<'camera' | 'photo' | 'doc' | 'globe' | 'leaf', AppIconName> = {
+const ROW_ICONS: Record<'camera' | 'photo' | 'doc' | 'globe' | 'folder', AppIconName> = {
   camera: 'camera-outline',
   photo: 'images-outline',
   doc: 'document-outline',
   globe: 'globe-outline',
-  leaf: 'leaf-outline',
+  folder: 'folder-outline',
 };
 
-function RowIcon({ glyph, large }: { glyph: 'camera' | 'photo' | 'doc' | 'globe' | 'leaf'; large?: boolean }) {
+function RowIcon({
+  glyph,
+  large,
+}: {
+  glyph: 'camera' | 'photo' | 'doc' | 'globe' | 'folder';
+  large?: boolean;
+}) {
   const theme = useTheme();
   const styles = useStyles();
   return (
@@ -224,39 +405,6 @@ function RowIcon({ glyph, large }: { glyph: 'camera' | 'photo' | 'doc' | 'globe'
       <AppIcon name={ROW_ICONS[glyph]} size={large ? 24 : 20} color={theme.icon} />
     </View>
   );
-}
-
-function styleTitle(style: ChatStyle, t: (french: string, english: string) => string) {
-  switch (style) {
-    case 'normal':
-      return t('Normal', 'Normal');
-    case 'learning':
-      return t('Apprentissage', 'Learning');
-    case 'concise':
-      return t('Concis', 'Concise');
-    case 'explanatory':
-      return t('Explicatif', 'Explanatory');
-    case 'formal':
-      return t('Formel', 'Formal');
-  }
-}
-
-function styleSubtitle(style: ChatStyle, t: (french: string, english: string) => string) {
-  switch (style) {
-    case 'normal':
-      return t('Réponses par défaut de Zyliad AI', 'Default responses from Zyliad AI');
-    case 'learning':
-      return t(
-        'Réponses patientes et pédagogiques qui construisent la compréhension',
-        'Patient, educational responses that build understanding',
-      );
-    case 'concise':
-      return t('Réponses plus courtes et plus de messages', 'Shorter responses & more messages');
-    case 'explanatory':
-      return t('Réponses pédagogiques pour apprendre', 'Educational responses for learning');
-    case 'formal':
-      return t('Réponses claires et bien structurées', 'Clear and well-structured responses');
-  }
 }
 
 const useStyles = createThemedStyles((theme) => StyleSheet.create({
@@ -348,6 +496,7 @@ const useStyles = createThemedStyles((theme) => StyleSheet.create({
   rowLabel: {
     fontSize: 17,
     color: theme.icon,
+    flexShrink: 1,
   },
   rowSpacer: {
     flex: 1,
@@ -358,40 +507,83 @@ const useStyles = createThemedStyles((theme) => StyleSheet.create({
   rowValue: {
     fontSize: 17,
     color: theme.placeholder,
+    maxWidth: 120,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: theme.hairline,
     marginLeft: 54,
   },
-  stylePage: {
+  projectPage: {
     borderRadius: 18,
     backgroundColor: theme.surface,
     paddingHorizontal: 4,
     paddingVertical: 4,
   },
-  styleRow: {
+  projectRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingHorizontal: 4,
+    alignItems: 'center',
+    paddingHorizontal: 10,
     paddingVertical: 12,
-    gap: 8,
+    gap: 10,
   },
-  styleCopy: {
+  newProjectIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: theme.neutralFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  projectCopy: {
     flex: 1,
     gap: 3,
   },
-  styleTitle: {
+  projectTitle: {
+    flex: 1,
     fontSize: 17,
     fontWeight: '600',
     color: theme.icon,
   },
-  styleSubtitle: {
+  projectStatus: {
     fontSize: 14,
     color: theme.placeholder,
   },
   styleDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: theme.hairline,
+    marginLeft: 10,
+  },
+  status: {
+    fontSize: 15,
+    color: theme.placeholder,
+    paddingHorizontal: 12,
+    paddingVertical: 14,
+  },
+  createPage: {
+    gap: 12,
+  },
+  nameInput: {
+    minHeight: 52,
+    borderRadius: 16,
+    backgroundColor: theme.surface,
+    paddingHorizontal: 14,
+    fontSize: 17,
+    color: theme.icon,
+  },
+  createButton: {
+    minHeight: 48,
+    borderRadius: 16,
+    backgroundColor: theme.icon,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  createButtonDisabled: {
+    opacity: 0.35,
+  },
+  createButtonLabel: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: theme.background,
   },
 }));

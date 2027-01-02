@@ -28,13 +28,16 @@ const SYMBOLS = {
   contrast: { sf: 'circle.lefthalf.filled' },
   'create-outline': { sf: 'square.and.pencil' },
   'document-outline': { sf: 'doc' },
+  'ellipse-outline': { sf: 'circle' },
   'ellipsis-horizontal': { sf: 'ellipsis', scale: 0.9 },
   'eye-off-outline': { sf: 'eye.slash' },
   'eye-outline': { sf: 'eye' },
   film: { sf: 'film' },
   'film-outline': { sf: 'film' },
+  filter: { sf: 'line.3.horizontal.decrease' },
   folder: { sf: 'folder.fill' },
   'folder-outline': { sf: 'folder' },
+  'folder-plus': { sf: 'folder.badge.plus' },
   globe: { sf: 'globe' },
   'globe-outline': { sf: 'globe' },
   'images-outline': { sf: 'photo.on.rectangle' },
@@ -91,10 +94,15 @@ export function AppIcon({ name, size, color, style, accessibilityLabel }: Props)
   }
 
   const fontProps = { size, color, accessibilityLabel, style: style as StyleProp<TextStyle> };
-  // Ionicons has no waveform, and its pin reads as a needle.
-  return name === 'waveform' || name === 'pin' || name === 'pin-outline' ? (
-    <MaterialCommunityIcons name={name} {...fontProps} />
-  ) : (
-    <Ionicons name={name} {...fontProps} />
-  );
+  // Ionicons has no waveform, its pin reads as a needle, and its filter is a funnel.
+  if (name === 'waveform' || name === 'pin' || name === 'pin-outline') {
+    return <MaterialCommunityIcons name={name} {...fontProps} />;
+  }
+  if (name === 'filter') {
+    return <MaterialCommunityIcons name="filter-variant" {...fontProps} />;
+  }
+  if (name === 'folder-plus') {
+    return <MaterialCommunityIcons name="folder-plus-outline" {...fontProps} />;
+  }
+  return <Ionicons name={name} {...fontProps} />;
 }

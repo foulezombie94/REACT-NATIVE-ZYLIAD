@@ -1,5 +1,4 @@
 import { ScaledText } from '../../components/ScaledText';
-import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo, useState } from 'react';
 import {
@@ -9,6 +8,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import { AppIcon } from '../../components/AppIcon';
+import { haptic } from '../../haptics';
 import { usePreferences } from '../../preferences';
 import { brand, useTheme } from '../../theme';
 import type { VideoFormat } from '../../types';
@@ -50,7 +50,6 @@ export function GenerationSettingsPage({ onBack }: { onBack: () => void }) {
     text,
     defaultFormat,
     setDefaultFormat,
-    hapticsEnabled,
   } = usePreferences();
   const [stage, setStage] = useState({ width: 0, height: PREVIEW_STAGE_HEIGHT });
 
@@ -86,12 +85,6 @@ export function GenerationSettingsPage({ onBack }: { onBack: () => void }) {
     const maxHeight = Math.max(0, stage.height - 28);
     return fitFrame(formatRatio(defaultFormat), maxWidth, maxHeight);
   }, [defaultFormat, stage.height, stage.width]);
-
-  const tick = () => {
-    if (hapticsEnabled) {
-      void Haptics.selectionAsync();
-    }
-  };
 
   const onStageLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -174,7 +167,7 @@ export function GenerationSettingsPage({ onBack }: { onBack: () => void }) {
                 key={format}
                 onPress={() => {
                   if (checked) return;
-                  tick();
+                  haptic('select');
                   setDefaultFormat(format);
                 }}
                 accessibilityRole="radio"

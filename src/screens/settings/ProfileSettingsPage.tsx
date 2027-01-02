@@ -1,5 +1,4 @@
 import { ScaledText } from '../../components/ScaledText';
-import * as Haptics from 'expo-haptics';
 import React, { useEffect } from 'react';
 import {
   Pressable,
@@ -9,6 +8,7 @@ import {
 import { refreshCredits } from '../../api/session';
 import { AccountAvatar } from '../../components/AccountAvatar';
 import { AVATAR_COLORS } from '../../data/avatar';
+import { haptic } from '../../haptics';
 import { usePreferences } from '../../preferences';
 import { useTheme } from '../../theme';
 import { formatCredits } from './creditsFormat';
@@ -34,7 +34,7 @@ export function ProfileSettingsPage({
 }) {
   const theme = useTheme();
   const colors = useSettingsColors();
-  const { text, hapticsEnabled } = usePreferences();
+  const { text } = usePreferences();
   const signedIn = session.isSignedIn;
   const name = accountName(session, text('Invité', 'Guest'));
   const email = session.email?.trim() || null;
@@ -45,12 +45,6 @@ export function ProfileSettingsPage({
       void refreshCredits();
     }
   }, [signedIn]);
-
-  const tick = () => {
-    if (hapticsEnabled) {
-      void Haptics.selectionAsync();
-    }
-  };
 
   return (
     <SettingsPageChrome title={text('Profil', 'Profile')} onBack={onBack}>
@@ -84,7 +78,7 @@ export function ProfileSettingsPage({
 
       <Pressable
         onPress={() => {
-          tick();
+          haptic(signedIn ? 'warning' : 'tap');
           if (signedIn) {
             void session.signOut();
           } else {
@@ -110,7 +104,7 @@ export function ProfileSettingsPage({
 }
 
 function AvatarColorRow() {
-  const { text, avatarColor, setAvatarColor, hapticsEnabled } = usePreferences();
+  const { text, avatarColor, setAvatarColor } = usePreferences();
   const colors = useSettingsColors();
   return (
     <View style={styles.swatches} accessibilityRole="radiogroup">
@@ -120,9 +114,7 @@ function AvatarColorRow() {
           <Pressable
             key={color}
             onPress={() => {
-              if (hapticsEnabled) {
-                void Haptics.selectionAsync();
-              }
+              haptic('select');
               setAvatarColor(color);
             }}
             accessibilityRole="radio"

@@ -14,6 +14,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { AppIcon } from '../../components/AppIcon';
 import { GlassCircleButton } from '../../components/GlassCircleButton';
+import { haptic } from '../../haptics';
 import { usePreferences } from '../../preferences';
 import {
   APP_NAME,
@@ -30,6 +31,7 @@ export function SettingsInfoButton() {
     // Buttons stay tappable; the pages behind them are not wired yet.
   };
   const copyVersion = () => {
+    haptic('success');
     void Clipboard.setStringAsync(`${APP_NAME} ${APP_VERSION_LABEL}`);
   };
 

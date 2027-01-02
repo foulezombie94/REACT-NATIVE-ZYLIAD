@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBindSessionPreferences, useSession } from '../api/session';
 import { GlassCircleButton } from '../components/GlassCircleButton';
 import { ZyliadMark } from '../components/ZyliadMark';
+import { haptic } from '../haptics';
 import { usePreferences } from '../preferences';
 import { createThemedStyles, useTheme } from '../theme';
 import { AppIcon } from '../components/AppIcon';
@@ -41,7 +42,10 @@ export function LoginScreen({ onClose }: Props) {
   const { isSignedIn, status, connect } = session;
 
   useEffect(() => {
-    if (isSignedIn) onClose();
+    if (isSignedIn) {
+      haptic('success');
+      onClose();
+    }
   }, [isSignedIn, onClose]);
 
   useEffect(() => {
@@ -55,6 +59,7 @@ export function LoginScreen({ onClose }: Props) {
 
   const submit = async () => {
     if (!canSubmit) return;
+    haptic('confirm');
     setShowError(false);
     setSubmitting(true);
     await session.signIn(email.trim(), password);
@@ -153,7 +158,10 @@ export function LoginScreen({ onClose }: Props) {
                 onSubmitEditing={() => void submit()}
               />
               <Pressable
-                onPress={() => setPasswordVisible((visible) => !visible)}
+                onPress={() => {
+                  haptic('tap');
+                  setPasswordVisible((visible) => !visible);
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={
                   passwordVisible
@@ -179,7 +187,10 @@ export function LoginScreen({ onClose }: Props) {
           ) : null}
 
           <Pressable
-            onPress={() => void submit()}
+            onPress={() => {
+              if (!canSubmit) return;
+              void submit();
+            }}
             disabled={!canSubmit}
             accessibilityRole="button"
             accessibilityState={{ disabled: !canSubmit, busy: submitting }}

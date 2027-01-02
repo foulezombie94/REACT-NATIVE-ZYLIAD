@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { haptic } from '../haptics';
 import { usePreferences } from '../preferences';
 import { createThemedStyles, useTheme } from '../theme';
 
@@ -43,10 +44,13 @@ export function ChatDialog({ mode, title, onConfirm, onDismiss }: Props) {
     if (!canConfirm) return;
     setBusy(true);
     setFailed(false);
+    haptic(renaming ? 'confirm' : 'warning');
     try {
       await onConfirm(value.trim());
+      haptic('success');
       onDismiss();
     } catch {
+      haptic('error');
       setFailed(true);
       setBusy(false);
     }
@@ -92,14 +96,20 @@ export function ChatDialog({ mode, title, onConfirm, onDismiss }: Props) {
         ) : null}
         <View style={styles.actions}>
           <Pressable
-            onPress={onDismiss}
+            onPress={() => {
+              haptic('tap');
+              onDismiss();
+            }}
             accessibilityRole="button"
             style={({ pressed }) => [styles.button, styles.cancel, pressed && styles.pressed]}
           >
             <ScaledText style={styles.cancelText}>{text('Annuler', 'Cancel')}</ScaledText>
           </Pressable>
           <Pressable
-            onPress={() => void confirm()}
+            onPress={() => {
+              if (!canConfirm) return;
+              void confirm();
+            }}
             disabled={!canConfirm}
             accessibilityRole="button"
             accessibilityState={{ disabled: !canConfirm, busy }}

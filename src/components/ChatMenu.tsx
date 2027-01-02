@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { haptic } from '../haptics';
 import { usePreferences } from '../preferences';
 import { createThemedStyles, useTheme } from '../theme';
 import { AppIcon, type AppIconName } from './AppIcon';
@@ -127,7 +128,11 @@ export function ChatMenu({
               {item.destructive ? <View style={styles.divider} /> : null}
               <Pressable
                 disabled={disabled}
-                onPress={() => close(item.action)}
+                onPress={() => {
+                  if (disabled) return;
+                  haptic(item.destructive ? 'warning' : 'tap');
+                  close(item.action);
+                }}
                 accessibilityRole="menuitem"
                 accessibilityLabel={item.label}
                 accessibilityState={{ disabled }}

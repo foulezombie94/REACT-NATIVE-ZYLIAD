@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChatSearch } from '../chat/search';
+import { haptic } from '../haptics';
 import { usePreferences } from '../preferences';
 import { createThemedStyles, useTheme } from '../theme';
 import { AppIcon } from './AppIcon';
@@ -56,7 +57,11 @@ export function ChatSearchBar({ search, matchCount, onChange }: Props) {
         ) : null}
       </View>
       <Pressable
-        onPress={() => step(-1)}
+        onPress={() => {
+          if (matchCount === 0) return;
+          haptic('select');
+          step(-1);
+        }}
         disabled={matchCount === 0}
         accessibilityRole="button"
         accessibilityLabel={text('Résultat précédent', 'Previous result')}
@@ -65,7 +70,11 @@ export function ChatSearchBar({ search, matchCount, onChange }: Props) {
         <AppIcon name="chevron-up" size={22} color={theme.icon} />
       </Pressable>
       <Pressable
-        onPress={() => step(1)}
+        onPress={() => {
+          if (matchCount === 0) return;
+          haptic('select');
+          step(1);
+        }}
         disabled={matchCount === 0}
         accessibilityRole="button"
         accessibilityLabel={text('Résultat suivant', 'Next result')}
@@ -74,7 +83,10 @@ export function ChatSearchBar({ search, matchCount, onChange }: Props) {
         <AppIcon name="chevron-down" size={22} color={theme.icon} />
       </Pressable>
       <Pressable
-        onPress={() => onChange(null)}
+        onPress={() => {
+          haptic('tap');
+          onChange(null);
+        }}
         accessibilityRole="button"
         accessibilityLabel={text('Fermer la recherche', 'Close search')}
         style={styles.icon}

@@ -18,6 +18,7 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import { haptic } from '../haptics';
 import { usePreferences } from '../preferences';
 import { createThemedStyles, useTheme } from '../theme';
 import { AppIcon } from './AppIcon';
@@ -160,7 +161,11 @@ export function Composer({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('Dicter', 'Dictate')}
-            onPress={() => onMic?.()}
+            onPress={() => {
+              if (!onMic) return;
+              haptic('tap');
+              onMic();
+            }}
             style={styles.control}
           >
             <AppIcon name="mic-outline" size={20} color={theme.icon} />
@@ -168,7 +173,17 @@ export function Composer({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={hasText ? t('Envoyer', 'Send') : t('Mode vocal', 'Voice mode')}
-            onPress={() => (hasText ? onSend?.() : onVoice?.())}
+            onPress={() => {
+              if (hasText) {
+                if (!onSend) return;
+                haptic('confirm');
+                onSend();
+                return;
+              }
+              if (!onVoice) return;
+              haptic('tap');
+              onVoice();
+            }}
             style={[styles.control, hasText ? { backgroundColor: theme.sendFill } : styles.voice]}
           >
             <AppIcon
@@ -242,7 +257,10 @@ function ComposerModelChip({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t(`Modèle ${fullName}`, `Model ${fullName}`)}
-      onPress={onPress}
+      onPress={() => {
+        haptic('tap');
+        onPress();
+      }}
       style={styles.modelChip}
     >
       <ScaledText style={styles.modelName}>{parts.name}</ScaledText>

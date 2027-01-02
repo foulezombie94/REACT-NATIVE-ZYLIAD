@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   Animated,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { appTabs, tabTitle } from '../data/tabs';
+import { haptic } from '../haptics';
 import { usePreferences } from '../preferences';
 import { createThemedStyles } from '../theme';
 import type { AppTab } from '../types';
@@ -34,7 +34,7 @@ type Props = {
 
 export function TabBar({ selection, onChange, onLongPress }: Props) {
   const styles = useStyles();
-  const { text, hapticsEnabled } = usePreferences();
+  const { text } = usePreferences();
   const insets = useSafeAreaInsets();
   const [barWidth, setBarWidth] = useState(0);
   const pillX = useMemo(() => new Animated.Value(0), []);
@@ -72,11 +72,9 @@ export function TabBar({ selection, onChange, onLongPress }: Props) {
       const index = appTabs.indexOf(tab);
       layoutPill(barWidth, index, animate);
       onChange(tab);
-      if (hapticsEnabled) {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      }
+      haptic('select');
     },
-    [barWidth, hapticsEnabled, layoutPill, onChange, selection],
+    [barWidth, layoutPill, onChange, selection],
   );
 
   React.useEffect(() => {

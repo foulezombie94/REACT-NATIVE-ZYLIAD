@@ -32,15 +32,35 @@ export type ZyliadProgressEvent = {
   serverEventId?: string | null;
 };
 
+export type ZyliadErrorKind =
+  | 'offline'
+  | 'timeout'
+  | 'unreachable'
+  | 'interrupted'
+  | 'sessionExpired'
+  | 'forbidden'
+  | 'notFound'
+  | 'rateLimited'
+  | 'invalid'
+  | 'server'
+  | 'unreadable'
+  | 'https'
+  | 'unknown';
+
 export class ZyliadAPIError extends Error {
   statusCode?: number;
   isNetwork: boolean;
+  kind?: ZyliadErrorKind;
 
-  constructor(message: string, options?: { statusCode?: number; isNetwork?: boolean }) {
+  constructor(
+    message: string,
+    options?: { statusCode?: number; isNetwork?: boolean; kind?: ZyliadErrorKind },
+  ) {
     super(message);
     this.name = 'ZyliadAPIError';
     this.statusCode = options?.statusCode;
     this.isNetwork = options?.isNetwork ?? false;
+    this.kind = options?.kind;
   }
 }
 

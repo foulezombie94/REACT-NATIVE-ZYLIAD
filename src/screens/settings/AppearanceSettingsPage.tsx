@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import { Slider } from '@expo/ui/community/slider';
 import React from 'react';
 import {
@@ -12,6 +11,7 @@ import {
   TEXT_SCALE_MAX,
   TEXT_SCALE_MIN,
 } from '../../components/ScaledText';
+import { haptic } from '../../haptics';
 import { usePreferences } from '../../preferences';
 import { themeForScheme, useTheme, type Theme } from '../../theme';
 import type { AppAppearance } from '../../types';
@@ -31,7 +31,6 @@ export function AppearanceSettingsPage({ onBack }: { onBack: () => void }) {
     setAccentColor,
     textScale,
     setTextScale,
-    hapticsEnabled,
     language,
   } = usePreferences();
 
@@ -57,12 +56,6 @@ export function AppearanceSettingsPage({ onBack }: { onBack: () => void }) {
     }
   };
 
-  const tick = () => {
-    if (hapticsEnabled) {
-      void Haptics.selectionAsync();
-    }
-  };
-
   return (
     <SettingsPageChrome title={text('Apparence', 'Appearance')} onBack={onBack}>
       <View
@@ -77,7 +70,7 @@ export function AppearanceSettingsPage({ onBack }: { onBack: () => void }) {
               key={value}
               onPress={() => {
                 if (checked) return;
-                tick();
+                haptic('select');
                 setAppearance(value);
               }}
               accessibilityRole="radio"
@@ -127,10 +120,7 @@ export function AppearanceSettingsPage({ onBack }: { onBack: () => void }) {
             language={language}
             scheme={theme.scheme}
             accessibilityLabel={text('Couleur d’accentuation', 'Accent color')}
-            onChange={(value) => {
-              tick();
-              setAccentColor(value);
-            }}
+            onChange={setAccentColor}
           />
         </View>
       </View>

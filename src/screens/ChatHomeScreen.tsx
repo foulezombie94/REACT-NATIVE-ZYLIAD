@@ -69,7 +69,7 @@ export function ChatHomeScreen({
             composerGrowth={composerGrowth}
             activeMatchId={search ? matchIds[search.index] : undefined}
             isSending={conversation.isSending}
-            chatError={conversation.chatError}
+            chatIssue={conversation.chatIssue}
             suggestions={conversation.suggestions}
             onBackgroundTap={onBackgroundTap}
           />

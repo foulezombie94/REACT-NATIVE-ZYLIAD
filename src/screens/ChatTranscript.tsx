@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { KeyboardChatScrollView } from 'react-native-keyboard-controller';
 import type { SharedValue } from 'react-native-reanimated';
+import { errorMessage, errorTitle, type AppIssue } from '../api/errors';
 import type { ChatTurn } from '../chat/conversation';
 import { splitMatches } from '../chat/search';
 import { ScaledText } from '../components/ScaledText';
@@ -24,7 +25,7 @@ type Props = {
   composerGrowth: SharedValue<number>;
   activeMatchId?: string;
   isSending: boolean;
-  chatError: string | null;
+  chatIssue: AppIssue | null;
   suggestions: string[];
   onBackgroundTap: () => void;
 };
@@ -37,7 +38,7 @@ export function ChatTranscript({
   composerGrowth,
   activeMatchId,
   isSending,
-  chatError,
+  chatIssue,
   suggestions,
   onBackgroundTap,
 }: Props) {
@@ -49,7 +50,7 @@ export function ChatTranscript({
 
   useEffect(() => {
     scrollRef.current?.scrollToEnd({ animated: true });
-  }, [messages.length, isSending, chatError, suggestions.length]);
+  }, [messages.length, isSending, chatIssue, suggestions.length]);
 
   useEffect(() => {
     const y = activeMatchId === undefined ? undefined : rowOffsets.current.get(activeMatchId);
@@ -118,7 +119,16 @@ export function ChatTranscript({
           </View>
         ) : null}
 
-        {chatError ? <ScaledText style={styles.error}>{chatError}</ScaledText> : null}
+        {chatIssue ? (
+          <View style={styles.errorBlock} accessibilityRole="alert">
+            <ScaledText style={styles.errorTitle}>
+              {errorTitle(chatIssue.kind, chatIssue.context ?? 'chat', text)}
+            </ScaledText>
+            <ScaledText style={styles.error}>
+              {errorMessage(chatIssue, chatIssue.context ?? 'chat', text)}
+            </ScaledText>
+          </View>
+        ) : null}
 
         {!isSending && suggestions.length > 0 ? (
           <View style={styles.suggestions}>
@@ -195,10 +205,18 @@ const useStyles = createThemedStyles((theme) => StyleSheet.create({
     fontSize: 15,
     color: theme.placeholder,
   },
+  errorBlock: {
+    gap: 2,
+    paddingHorizontal: 4,
+  },
+  errorTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: theme.error,
+  },
   error: {
     fontSize: 15,
     color: theme.error,
-    paddingHorizontal: 4,
   },
   suggestions: {
     gap: 8,

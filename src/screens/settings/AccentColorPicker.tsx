@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { AppIcon } from '../../components/AppIcon';
 import { ACCENT_IDS, accentLabel, accentSwatch, type AccentId } from '../../data/accent';
+import { haptic } from '../../haptics';
 import { useTheme } from '../../theme';
 import { useSettingsColors } from './SettingsUi';
 
@@ -109,7 +110,10 @@ export function AccentColorPicker({
   );
 
   const pick = (id: AccentId) => {
-    if (id !== value) onChange(id);
+    if (id !== value) {
+      haptic('select');
+      onChange(id);
+    }
     dismiss();
   };
 
@@ -124,7 +128,10 @@ export function AccentColorPicker({
   return (
     <View>
       <Pressable
-        onPress={() => setOpen(true)}
+        onPress={() => {
+          haptic('tap');
+          setOpen(true);
+        }}
         accessibilityRole="button"
         accessibilityLabel={`${accessibilityLabel}, ${selectedLabel}`}
         accessibilityState={{ expanded: open }}

@@ -3,6 +3,7 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { clampTextScale, TEXT_SCALE_DEFAULT } from './components/ScaledText';
 import { isAccentId, type AccentId } from './data/accent';
 import { DEFAULT_COMPOSE_COLOR } from './data/avatar';
+import { setHapticsEnabled as syncHapticsEnabled } from './haptics';
 import type { AppAppearance, AppLanguage, VideoFormat } from './types';
 
 const KEYS = {
@@ -83,7 +84,11 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       if (appearance === 'light' || appearance === 'dark' || appearance === 'system') {
         setAppearanceState(appearance);
       }
-      if (map[KEYS.haptics] != null) setHapticsState(map[KEYS.haptics] === '1');
+      if (map[KEYS.haptics] != null) {
+        const nextHaptics = map[KEYS.haptics] === '1';
+        setHapticsState(nextHaptics);
+        syncHapticsEnabled(nextHaptics);
+      }
       if (map[KEYS.notifications] != null) setNotificationsState(map[KEYS.notifications] === '1');
       if (map[KEYS.generationReady] != null) setGenerationReadyState(map[KEYS.generationReady] === '1');
       const format = map[KEYS.format];
@@ -147,6 +152,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       },
       setHapticsEnabled: (next) => {
         setHapticsState(next);
+        syncHapticsEnabled(next);
         persist(KEYS.haptics, next ? '1' : '0');
       },
       setNotificationsEnabled: (next) => {

@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { AppIcon } from '../../components/AppIcon';
 import { GlassCircleButton } from '../../components/GlassCircleButton';
+import { haptic } from '../../haptics';
 import { usePreferences } from '../../preferences';
 import { APP_NAME, APP_VERSION_LABEL, settingsInfoLabels } from './settingsInfo';
 import { useSettingsColors } from './SettingsUi';
@@ -37,7 +38,10 @@ export function SettingsInfoButton() {
                 key={label}
                 accessibilityRole="button"
                 accessibilityLabel={label}
-                onPress={close}
+                onPress={() => {
+                  haptic('tap');
+                  close();
+                }}
                 style={({ pressed }) => [styles.action, pressed && styles.pressed]}
               >
                 <ScaledText style={[styles.actionLabel, { color: colors.accent }]}>{label}</ScaledText>
@@ -51,6 +55,7 @@ export function SettingsInfoButton() {
               accessibilityRole="button"
               accessibilityLabel={labels.copy}
               onPress={() => {
+                haptic('success');
                 void Clipboard.setStringAsync(`${APP_NAME} ${APP_VERSION_LABEL}`);
                 close();
               }}
@@ -61,7 +66,10 @@ export function SettingsInfoButton() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={labels.cancel}
-              onPress={close}
+              onPress={() => {
+                haptic('tap');
+                close();
+              }}
               style={({ pressed }) => [styles.action, pressed && styles.pressed]}
             >
               <ScaledText style={[styles.cancelLabel, { color: colors.label }]}>{labels.cancel}</ScaledText>

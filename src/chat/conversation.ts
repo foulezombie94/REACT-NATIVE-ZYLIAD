@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { classifyError, type AppIssue } from '../api/errors';
 import { zyliadAPI } from '../api/session';
 import { ZyliadAPIError } from '../api/models';
 import type { ZyliadAskMessage, ZyliadProject } from '../types';
@@ -16,11 +17,11 @@ export type ConversationSnapshot = {
   isLoadingMessages: boolean;
   messages: ChatTurn[];
   isSending: boolean;
-  chatError: string | null;
+  chatIssue: AppIssue | null;
   suggestions: string[];
   projects: ZyliadProject[];
   isLoadingProjects: boolean;
-  projectsError: string | null;
+  projectsIssue: AppIssue | null;
   didLoadProjects: boolean;
 };
 
@@ -36,11 +37,11 @@ let snapshot: ConversationSnapshot = {
   isLoadingMessages: false,
   messages: [],
   isSending: false,
-  chatError: null,
+  chatIssue: null,
   suggestions: [],
   projects: [],
   isLoadingProjects: false,
-  projectsError: null,
+  projectsIssue: null,
   didLoadProjects: false,
 };
 
@@ -69,7 +70,7 @@ function newId() {
 }
 
 export function isConversationActive(state: ConversationSnapshot = snapshot): boolean {
-  return state.messages.length > 0 || state.chatError != null || state.isSending || state.isLoadingMessages;
+  return state.messages.length > 0 || state.chatIssue != null || state.isSending || state.isLoadingMessages;
 }
 
 export function clearConversation() {
@@ -78,7 +79,7 @@ export function clearConversation() {
     chatId: null,
     isLoadingMessages: false,
     messages: [],
-    chatError: null,
+    chatIssue: null,
     suggestions: [],
     isSending: false,
   });
@@ -96,25 +97,13 @@ export async function openConversation(id: string, text: TextFn): Promise<void> 
       messages: messages.map((message) => ({ id: newId(), ...message })),
       isLoadingMessages: false,
     });
-  } catch {
+  } catch (error) {
     if (key !== conversationKey) return;
     patch({
-      chatError: text('Impossible d’ouvrir cette discussion. Réessayez.', 'Could not open this chat. Try again.'),
+      chatIssue: { ...classifyError(error), context: 'openChat' },
       isLoadingMessages: false,
     });
   }
-}
-
-export function apiErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ZyliadAPIError) {
-    const message = error.message.trim();
-    if (message.length > 0) return message;
-  }
-  if (error instanceof Error) {
-    const described = error.message.trim();
-    if (described.length > 0) return described;
-  }
-  return fallback;
 }
 
 export async function sendChat(
@@ -127,12 +116,7 @@ export async function sendChat(
   if (!content || snapshot.isSending || snapshot.isLoadingMessages) return false;
 
   if (!isSignedIn) {
-    patch({
-      chatError: text(
-        'Connectez-vous depuis Paramètres pour envoyer un message.',
-        'Sign in from Settings to send a message.',
-      ),
-    });
+    patch({ chatIssue: { kind: 'sessionExpired', context: 'chat' } });
     return false;
   }
 
@@ -141,7 +125,7 @@ export async function sendChat(
   const messages = [...snapshot.messages, userTurn];
   patch({
     messages,
-    chatError: null,
+    chatIssue: null,
     suggestions: [],
     isSending: true,
   });
@@ -166,21 +150,14 @@ export async function sendChat(
     };
   } catch (error) {
     saved = await settled(savedQuestion);
-    update = {
-      chatError: apiErrorMessage(
-        error,
-        text('Impossible d’obtenir une réponse.', 'Could not get a reply.'),
-      ),
-    };
+    update = { chatIssue: { ...classifyError(error), context: 'chat' } };
   }
 
   // Another conversation is on screen now; this one is already in the database.
   if (key !== conversationKey) return true;
   patch({
     isSending: false,
-    ...(saved
-      ? null
-      : { chatError: text('Cette discussion n’a pas pu être enregistrée.', 'This chat could not be saved.') }),
+    ...(saved ? null : { chatIssue: { kind: 'unknown', context: 'saveChat' } }),
     ...update,
   });
   return true;
@@ -202,14 +179,31 @@ async function settled(work: Promise<unknown>): Promise<boolean> {
   }
 }
 
-export async function refreshProjects(text: TextFn, isSignedIn: boolean): Promise<void> {
+export async function createProject(title: string, text: TextFn): Promise<ZyliadProject> {
+  const trimmed = title.trim();
+  if (!trimmed) {
+    throw new ZyliadAPIError(text('Donnez un nom au projet.', 'Give the project a name.'), {
+      kind: 'invalid',
+      statusCode: 400,
+    });
+  }
+  const project = await zyliadAPI.createProject(
+    trimmed,
+    text(`Projet vidéo : ${trimmed}`, `Video project: ${trimmed}`),
+  );
+  patch({
+    projects: [project, ...snapshot.projects.filter((item) => item.id !== project.id)],
+    projectsIssue: null,
+    didLoadProjects: true,
+  });
+  return project;
+}
+
+export async function refreshProjects(_text: TextFn, isSignedIn: boolean): Promise<void> {
   if (!isSignedIn) {
     patch({
       projects: [],
-      projectsError: text(
-        'Connectez-vous depuis Paramètres pour voir vos projets.',
-        'Sign in from Settings to see your projects.',
-      ),
+      projectsIssue: null,
       didLoadProjects: true,
       isLoadingProjects: false,
     });
@@ -221,17 +215,13 @@ export async function refreshProjects(text: TextFn, isSignedIn: boolean): Promis
     const projects = await zyliadAPI.listProjects();
     patch({
       projects,
-      projectsError: null,
+      projectsIssue: null,
       didLoadProjects: true,
       isLoadingProjects: false,
     });
   } catch (error) {
     patch({
-      projects: [],
-      projectsError: apiErrorMessage(
-        error,
-        text('Impossible de charger les projets.', 'Could not load projects.'),
-      ),
+      projectsIssue: { ...classifyError(error), context: 'projects' },
       didLoadProjects: true,
       isLoadingProjects: false,
     });

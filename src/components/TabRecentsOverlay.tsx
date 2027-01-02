@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { useConversation } from '../chat/conversation';
 import { tabNewItemTitle, tabRecentItems, tabTitle } from '../data/tabs';
+import { haptic } from '../haptics';
 import { usePreferences } from '../preferences';
 import { createThemedStyles, useTheme } from '../theme';
 import type { AppTab, TabRecentItem } from '../types';
@@ -45,7 +46,10 @@ export function TabRecentsOverlay({ tab, onSelect, onNewItem, onDismiss }: Props
         {items.map((item) => (
           <Pressable
             key={item.title}
-            onPress={() => onSelect(item)}
+            onPress={() => {
+              haptic('tap');
+              onSelect(item);
+            }}
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
             accessibilityRole="button"
           >
@@ -57,7 +61,10 @@ export function TabRecentsOverlay({ tab, onSelect, onNewItem, onDismiss }: Props
         <View style={styles.divider} />
 
         <Pressable
-          onPress={onNewItem}
+          onPress={() => {
+            haptic('tap');
+            onNewItem();
+          }}
           style={({ pressed }) => [styles.newRow, pressed && styles.rowPressed]}
           accessibilityRole="button"
         >

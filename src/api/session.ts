@@ -251,7 +251,7 @@ function signInErrorMessage(error: unknown): string {
       return text('Trop de tentatives. Réessayez dans quelques minutes.', 'Too many attempts. Try again in a few minutes.');
     }
   }
-  return error instanceof Error ? error.message : String(error);
+  return text('Connexion impossible. Réessayez.', 'Could not sign in. Try again.');
 }
 
 export async function signIn(email: string, password: string): Promise<void> {

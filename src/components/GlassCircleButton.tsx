@@ -1,6 +1,7 @@
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import React from 'react';
 import { Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { haptic, type HapticKind } from '../haptics';
 import { useTheme } from '../theme';
 
 type GlassCircleButtonProps = {
@@ -14,6 +15,11 @@ type GlassCircleButtonProps = {
   style?: ViewStyle;
   /** Visual only: the parent owns the tap, such as a native SwiftUI Menu. */
   decorative?: boolean;
+  /** Liquid glass stretch on touch. Off for controls that must keep a fixed shape. */
+  interactive?: boolean;
+  /** Haptic played on press. Pass false to silence a control that already has its own. */
+  haptic?: HapticKind | false;
+  disabled?: boolean;
   children: React.ReactNode;
 };
 
@@ -35,6 +41,9 @@ export function GlassCircleButton({
   size = 44,
   style,
   decorative = false,
+  interactive = true,
+  haptic: hapticKind = 'tap',
+  disabled = false,
   children,
 }: GlassCircleButtonProps) {
   const theme = useTheme();
@@ -42,70 +51,99 @@ export function GlassCircleButton({
   const fill = filled ? fillColor : theme.neutralFill;
   const box = { width: size, height: size };
   const circle = { ...box, borderRadius: size / 2 };
-  const glass = useLiquidGlass ? (
-    <GlassView
-      glassEffectStyle={clear ? 'clear' : 'regular'}
-      isInteractive
-      tintColor={clear ? undefined : fill}
-      colorScheme={theme.scheme}
-      style={[
-        styles.circle,
-        circle,
-        !clear && { backgroundColor: fill },
-        // Keeps the edge visible when the fill is close to the page color, such as black on dark.
-        filled && { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.glassBorder },
-        clear && { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.clearGlassBorder },
-      ]}
-    >
-      <View style={styles.content}>{children}</View>
-    </GlassView>
-  ) : (
+  const fillBox = [styles.fill, box];
+  const glassStyle = [
+    styles.circle,
+    styles.stretchGlass,
+    circle,
+    // Color comes from tintColor so the fill stretches with the glass. A solid
+    // background stays as a second circle while the glass morphs.
+    !clear && { backgroundColor: 'transparent' },
+    // Keeps the edge visible when the fill is close to the page color, such as black on dark.
+    filled && { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.glassBorder },
+    clear && { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.clearGlassBorder },
+  ];
+
+  const hit = decorative ? (
     <View
-      style={[
-        styles.circle,
-        circle,
-        styles.circleFallback,
-        clear
-          ? {
-              backgroundColor: theme.clearGlassFill,
-              borderColor: theme.clearGlassBorder,
-              borderWidth: 1,
-            }
-          : { backgroundColor: fill, borderColor: theme.glassBorder },
-      ]}
+      pointerEvents="none"
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={fillBox}
     >
-      <View style={styles.content}>{children}</View>
+      {children}
     </View>
+  ) : (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => {
+        if (disabled || !onPress) return;
+        if (hapticKind !== false) haptic(hapticKind);
+        onPress();
+      }}
+      style={({ pressed }) => [fillBox, pressed && !useLiquidGlass && !disabled && styles.pressed]}
+    >
+      {children}
+    </Pressable>
   );
 
-  if (decorative) {
+  if (useLiquidGlass) {
     return (
-      <View
-        pointerEvents="none"
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-        style={[box, style]}
-      >
-        {glass}
+      <View style={[box, styles.stretchHost, disabled && styles.disabled, style]}>
+        <GlassView
+          glassEffectStyle={clear ? 'clear' : 'regular'}
+          isInteractive={interactive && !decorative && !disabled}
+          tintColor={clear ? undefined : fill}
+          colorScheme={theme.scheme}
+          style={glassStyle}
+        >
+          {hit}
+        </GlassView>
       </View>
     );
   }
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
-      style={({ pressed }) => [box, style, pressed && styles.pressed]}
-    >
-      {glass}
-    </Pressable>
+    <View style={[box, disabled && styles.disabled, style]}>
+      <View
+        style={[
+          styles.circle,
+          circle,
+          styles.circleFallback,
+          clear
+            ? {
+                backgroundColor: theme.clearGlassFill,
+                borderColor: theme.clearGlassBorder,
+                borderWidth: 1,
+              }
+            : { backgroundColor: fill, borderColor: theme.glassBorder },
+        ]}
+      >
+        {hit}
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   pressed: {
     transform: [{ scale: 0.96 }],
+  },
+  disabled: {
+    opacity: 0.38,
+  },
+  stretchHost: {
+    overflow: 'visible',
+  },
+  stretchGlass: {
+    overflow: 'visible',
+  },
+  fill: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   circle: {
     overflow: 'hidden',
@@ -118,9 +156,5 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
-  },
-  content: {
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

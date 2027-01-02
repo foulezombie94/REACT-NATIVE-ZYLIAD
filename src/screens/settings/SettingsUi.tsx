@@ -1,7 +1,7 @@
 import { ScaledText, ScaledTextInput } from '../../components/ScaledText';
-import * as Haptics from 'expo-haptics';
 import React, { useMemo } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Switch,
@@ -10,6 +10,7 @@ import {
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccountAvatar } from '../../components/AccountAvatar';
+import { haptic } from '../../haptics';
 import { usePreferences } from '../../preferences';
 import { useTheme } from '../../theme';
 import { AppIcon, type AppIconName } from '../../components/AppIcon';
@@ -83,7 +84,10 @@ export function SettingsAccountRow({
   const colors = useSettingsColors();
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        haptic('tap');
+        onPress();
+      }}
       accessibilityRole="button"
       accessibilityLabel={`${name}, ${subtitle}`}
       style={({ pressed }) => [styles.accountRow, pressed && styles.rowPressed]}
@@ -118,7 +122,13 @@ export function SettingsNavRow({
   const colors = useSettingsColors();
   const displayValue = value?.trim() ? value : null;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+    <Pressable
+      onPress={() => {
+        haptic('tap');
+        onPress();
+      }}
+      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+    >
       <SettingsRowIcon name={icon} color={colors.label} />
       <ScaledText style={[styles.rowTitle, { color: colors.label }]} numberOfLines={1}>
         {title}
@@ -149,13 +159,17 @@ export function SettingsToggleRow({
   onValueChange: (next: boolean) => void;
 }) {
   const colors = useSettingsColors();
-  const { hapticsEnabled } = usePreferences();
 
   const handleChange = (next: boolean) => {
-    if (hapticsEnabled) {
-      void Haptics.selectionAsync();
+    // iOS Switch already plays the system haptic. Android needs an explicit toggle.
+    // Apply "on" first so turning haptics back on can play the confirmation.
+    if (next) {
+      onValueChange(true);
+      if (Platform.OS !== 'ios') haptic('toggleOn');
+      return;
     }
-    onValueChange(next);
+    if (Platform.OS !== 'ios') haptic('toggleOff');
+    onValueChange(false);
   };
 
   return (
@@ -178,7 +192,13 @@ export function SettingsToggleRow({
 export function SettingsChoiceRow({ title, selected, onPress }: { title: string; selected: boolean; onPress: () => void }) {
   const colors = useSettingsColors();
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.choiceRow, pressed && styles.rowPressed]}>
+    <Pressable
+      onPress={() => {
+        haptic('select');
+        onPress();
+      }}
+      style={({ pressed }) => [styles.choiceRow, pressed && styles.rowPressed]}
+    >
       <ScaledText style={[styles.choiceTitle, { color: colors.label }]}>{title}</ScaledText>
       {selected ? <AppIcon name="checkmark" size={18} color={colors.accent} /> : <View style={styles.choiceSpacer} />}
     </Pressable>
@@ -207,7 +227,10 @@ export function SettingsPageChrome({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={text('Retour', 'Back')}
-              onPress={onBack}
+              onPress={() => {
+                haptic('tap');
+                onBack();
+              }}
               hitSlop={12}
               style={styles.backHit}
             >
@@ -298,7 +321,10 @@ export function SettingsActionRow({
   const color = destructive ? colors.destructive : colors.accent;
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        haptic(destructive ? 'warning' : 'tap');
+        onPress();
+      }}
       accessibilityRole="button"
       accessibilityLabel={title}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
@@ -328,7 +354,11 @@ export function SettingsPrimaryButton({
   const colors = useSettingsColors();
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        if (disabled) return;
+        haptic(destructive ? 'warning' : 'confirm');
+        onPress();
+      }}
       disabled={disabled}
       style={({ pressed }) => [
         styles.primaryButton,

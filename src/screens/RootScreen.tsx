@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -25,16 +24,25 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '../api/session';
-import { clearConversation, refreshProjects, sendChat, useConversation } from '../chat/conversation';
+import { clearConversation, openConversation, refreshProjects, sendChat, useConversation } from '../chat/conversation';
 import { rotateHomeGreeting } from '../data/greetings';
-import { deleteChat, editChat, refreshChats, setChatAccount, useSavedChats } from '../chat/savedChats';
+import {
+  deleteChat,
+  editChat,
+  fetchMessages,
+  refreshChats,
+  setChatAccount,
+  useSavedChats,
+  type SavedChat,
+} from '../chat/savedChats';
 import type { ChatSearch } from '../chat/search';
 import { AddToChatSheet } from '../components/AddToChatSheet';
+import { ChatDeletePage } from '../components/ChatDeletePage';
 import { ChatDialog } from '../components/ChatDialog';
 import { ChatMenu } from '../components/ChatMenu';
 import { Composer, composerRestingHeight } from '../components/Composer';
-import { GlassCircleButton } from '../components/GlassCircleButton';
 import { Sidebar } from '../components/Sidebar';
+import { AppSearchScreen } from './AppSearchScreen';
 import { TabBar, tabBarHeight } from '../components/TabBar';
 import { TabPlaceholder } from '../components/TabPlaceholder';
 import { TabRecentsOverlay } from '../components/TabRecentsOverlay';
@@ -43,14 +51,13 @@ import { usePreferences } from '../preferences';
 import { ChatHomeScreen } from './ChatHomeScreen';
 import { LoginScreen } from './LoginScreen';
 import { SettingsScreen } from './SettingsScreen';
-import { createThemedStyles, useTheme } from '../theme';
+import { haptic } from '../haptics';
+import { createThemedStyles } from '../theme';
 import type { AppTab, TabRecentItem } from '../types';
-import { AppIcon } from '../components/AppIcon';
 
 export function RootScreen() {
-  const theme = useTheme();
   const styles = useStyles();
-  const { text, hapticsEnabled, language, textScale } = usePreferences();
+  const { text, language, textScale } = usePreferences();
   const session = useSession();
   const conversation = useConversation();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -62,6 +69,7 @@ export function RootScreen() {
   const [composerText, setComposerText] = useState('');
   const [recentsTab, setRecentsTab] = useState<AppTab | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
   const [accountPage, setAccountPage] = useState<'login' | 'settings'>('settings');
   const [showAddToChat, setShowAddToChat] = useState(false);
   const keyboard = useReanimatedKeyboardAnimation();
@@ -72,18 +80,16 @@ export function RootScreen() {
   const [showChatMenu, setShowChatMenu] = useState(false);
   const [chatDialog, setChatDialog] = useState<'rename' | 'delete' | null>(null);
   const [chatSearch, setChatSearch] = useState<ChatSearch | null>(null);
+  const [selectRequest, setSelectRequest] = useState<{ id: string; nonce: number } | null>(null);
+  const [selectionReset, setSelectionReset] = useState(0);
+  const [deleteTargets, setDeleteTargets] = useState<SavedChat[] | null>(null);
   const savedChats = useSavedChats();
   const currentChat = savedChats.find((chat) => chat.id === conversation.chatId);
 
-  const lightHaptic = useCallback(() => {
-    if (!hapticsEnabled) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  }, [hapticsEnabled]);
-
   const onSidebarChange = useCallback(() => {
     setShowAddToChat(false);
-    lightHaptic();
-  }, [lightHaptic]);
+    haptic('tap');
+  }, []);
 
   const showComposer = selectedTab === 'chat' && !chatSearch;
   const composerSpace = showComposer ? composerRestingHeight(conversation.isConversationActive, textScale) : 0;
@@ -132,11 +138,6 @@ export function RootScreen() {
     }
   }, [showSettings, text, session.isSignedIn]);
 
-  const mediumHaptic = useCallback(() => {
-    if (!hapticsEnabled) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-  }, [hapticsEnabled]);
-
   const closeSidebar = useCallback(() => setSidebarOpen(false), [setSidebarOpen]);
   const openSidebar = useCallback(() => setSidebarOpen(true), [setSidebarOpen]);
 
@@ -184,6 +185,19 @@ export function RootScreen() {
     });
   };
 
+  const shareSavedChat = async (chat: SavedChat) => {
+    try {
+      const messages =
+        conversation.chatId === chat.id ? conversation.messages : await fetchMessages(chat.id);
+      const lines = messages.map(
+        (turn) => `${turn.role === 'user' ? text('Vous', 'You') : 'Zyliad'} : ${turn.content}`,
+      );
+      await Share.share({ title: chat.title, message: [chat.title, ...lines].join('\n\n') });
+    } catch {
+      // Sharing was cancelled or isn't available on this device.
+    }
+  };
+
   const togglePin = () => {
     if (!currentChat) return;
     editChat(currentChat.id, { pinned: !currentChat.pinned }).catch(() => {
@@ -196,12 +210,16 @@ export function RootScreen() {
 
   const confirmChatDialog = async (title: string) => {
     if (!currentChat) return;
-    if (chatDialog === 'rename') {
-      await editChat(currentChat.id, { title });
-    } else {
-      await deleteChat(currentChat.id);
-      clearConversation();
-    }
+    await editChat(currentChat.id, { title });
+  };
+
+  const confirmDeleteTargets = async () => {
+    if (!deleteTargets) return;
+    const ids = deleteTargets.map((chat) => chat.id);
+    await Promise.all(ids.map((id) => deleteChat(id)));
+    if (conversation.chatId && ids.includes(conversation.chatId)) clearConversation();
+    setSelectionReset((value) => value + 1);
+    setDeleteTargets(null);
   };
 
   const tabBody = useMemo(() => {
@@ -220,11 +238,34 @@ export function RootScreen() {
         );
       case 'projects':
       case 'explore':
-        return <TabPlaceholder tab={selectedTab} />;
+        return (
+          <TabPlaceholder
+            tab={selectedTab}
+            onSignIn={() => {
+              setAccountPage('login');
+              setShowSettings(true);
+            }}
+            onOpenProjects={() => changeTab('projects')}
+            onStartChat={(prompt) => {
+              changeTab('chat');
+              setChatSearch(null);
+              setComposerText(prompt ?? '');
+              rotateHomeGreeting();
+              clearConversation();
+            }}
+            onOpenProject={(project) => {
+              changeTab('chat');
+              setChatSearch(null);
+              setComposerText(project.prompt || project.title);
+              rotateHomeGreeting();
+              clearConversation();
+            }}
+          />
+        );
       default:
         return null;
     }
-  }, [barHeight, chatSearch, composerGrowth, composerSpace, openChatMenu, selectedTab, openSidebar]);
+  }, [barHeight, changeTab, chatSearch, composerGrowth, composerSpace, openChatMenu, selectedTab, openSidebar]);
 
   return (
     <View style={styles.root}>
@@ -257,6 +298,24 @@ export function RootScreen() {
               setAccountPage(session.isSignedIn ? 'settings' : 'login');
               setShowSettings(true);
             }}
+            onSearch={() => {
+              Keyboard.dismiss();
+              setShowSearch(true);
+            }}
+            selectRequest={selectRequest}
+            selectionReset={selectionReset}
+            onRequestDelete={setDeleteTargets}
+            onShareChat={(chat) => {
+              void shareSavedChat(chat);
+            }}
+            onSearchChat={(chat) => {
+              changeTab('chat');
+              setChatSearch(null);
+              closeSidebar();
+              void openConversation(chat.id, text).then(() => {
+                setChatSearch({ query: '', index: 0 });
+              });
+            }}
           />
         </Animated.View>
       </View>
@@ -278,7 +337,7 @@ export function RootScreen() {
                   onLongPress={(tab: AppTab) => {
                     if (tab === 'explore') return;
                     setRecentsTab(tab);
-                    mediumHaptic();
+                    haptic('longPress');
                   }}
                 />
               </Animated.View>
@@ -308,13 +367,6 @@ export function RootScreen() {
               ) : null}
             </View>
 
-            {selectedTab !== 'chat' ? (
-              <View style={[styles.menuButtonRow, { paddingTop: Math.max(insets.top, 8) + 4 }]}>
-                <GlassCircleButton accessibilityLabel={text('Menu', 'Menu')} onPress={openSidebar}>
-                  <AppIcon name="menu" size={22} color={theme.icon} />
-                </GlassCircleButton>
-              </View>
-            ) : null}
           </View>
 
           {sidebarOpen ? (
@@ -361,7 +413,9 @@ export function RootScreen() {
             onSearch={() => setChatSearch({ query: '', index: 0 })}
             onRename={() => setChatDialog('rename')}
             onTogglePin={togglePin}
-            onDelete={() => setChatDialog('delete')}
+            onDelete={() => {
+              if (currentChat) setDeleteTargets([currentChat]);
+            }}
             onDismiss={closeChatMenu}
           />
         </View>
@@ -374,6 +428,45 @@ export function RootScreen() {
             title={currentChat.title}
             onConfirm={confirmChatDialog}
             onDismiss={closeChatDialog}
+          />
+        </View>
+      ) : null}
+
+      {deleteTargets ? (
+        <View style={styles.deleteLayer}>
+          <ChatDeletePage
+            chats={deleteTargets}
+            onConfirm={confirmDeleteTargets}
+            onDismiss={() => setDeleteTargets(null)}
+          />
+        </View>
+      ) : null}
+
+      {showSearch ? (
+        <View style={styles.searchLayer}>
+          <AppSearchScreen
+            onClose={() => setShowSearch(false)}
+            onOpenChat={(id) => {
+              setShowSearch(false);
+              changeTab('chat');
+              setChatSearch(null);
+              closeSidebar();
+              void openConversation(id, text);
+            }}
+            onOpenProject={(project) => {
+              setShowSearch(false);
+              changeTab('chat');
+              setChatSearch(null);
+              closeSidebar();
+              setComposerText(project.prompt || project.title);
+              rotateHomeGreeting();
+              clearConversation();
+            }}
+            onEditChat={(chat) => {
+              Keyboard.dismiss();
+              setShowSearch(false);
+              setSelectRequest({ id: chat.id, nonce: Date.now() });
+            }}
           />
         </View>
       ) : null}
@@ -438,11 +531,6 @@ const useStyles = createThemedStyles((theme) => StyleSheet.create({
   tabContent: {
     flex: 1,
   },
-  menuButtonRow: {
-    position: 'absolute',
-    left: 16,
-    top: 0,
-  },
   tapCatcher: {
     ...StyleSheet.absoluteFill,
     backgroundColor: 'transparent',
@@ -451,5 +539,13 @@ const useStyles = createThemedStyles((theme) => StyleSheet.create({
   overlayLayer: {
     ...StyleSheet.absoluteFill,
     zIndex: 3,
+  },
+  searchLayer: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 20,
+  },
+  deleteLayer: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 40,
   },
 }));

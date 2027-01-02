@@ -1,5 +1,6 @@
 import { AppState, type AppStateStatus } from 'react-native';
 import { baseURL, isAllowedAPIURL } from './config';
+import { kindFromStatus, publicApiDetail } from './errors';
 import {
   AskBody,
   ZyliadAPIError,
@@ -82,24 +83,27 @@ function mappedNetworkError(error: unknown, text: TextFn): ZyliadAPIError {
   if (error instanceof ZyliadAPIError) return error;
   const message = error instanceof Error ? error.message : String(error);
   if (/not connected|offline/i.test(message)) {
-    return new ZyliadAPIError(text('Pas de connexion réseau.', 'No network connection.'), { isNetwork: true });
+    return new ZyliadAPIError(text('Pas de connexion réseau.', 'No network connection.'), {
+      isNetwork: true,
+      kind: 'offline',
+    });
   }
   if (/timed out|timeout/i.test(message)) {
     return new ZyliadAPIError(text('Le serveur met trop de temps à répondre.', 'The server took too long to respond.'), {
       isNetwork: true,
+      kind: 'timeout',
     });
   }
-  if (/interrupted|connection lost/i.test(message)) {
+  if (/interrupted|connection lost|abort/i.test(message)) {
     return new ZyliadAPIError(text('La connexion a été interrompue.', 'The connection was interrupted.'), {
       isNetwork: true,
+      kind: 'interrupted',
     });
   }
-  if (/cannot connect|unable to reach|dns|host/i.test(message)) {
-    return new ZyliadAPIError(text('Impossible de joindre l’API Zyliad.', 'Unable to reach the Zyliad API.'), {
-      isNetwork: true,
-    });
-  }
-  return new ZyliadAPIError(message, { isNetwork: true });
+  return new ZyliadAPIError(text('Impossible de joindre l’API Zyliad.', 'Unable to reach the Zyliad API.'), {
+    isNetwork: true,
+    kind: 'unreachable',
+  });
 }
 
 export type ZyliadAPI = ReturnType<typeof createZyliadAPI>;
@@ -150,7 +154,7 @@ export function createZyliadAPI(tokens: TokenProvider, text: TextFn) {
   async function send(path: string, method: string, body: unknown | null, authorized: boolean): Promise<string> {
     const base = baseURL();
     if (!isAllowedAPIURL(base)) {
-      throw new ZyliadAPIError(text('L’API doit utiliser HTTPS.', 'The API must use HTTPS.'));
+      throw new ZyliadAPIError(text('L’API doit utiliser HTTPS.', 'The API must use HTTPS.'), { kind: 'https' });
     }
     const url = new URL(path, `${base}/`).href;
 
@@ -168,7 +172,10 @@ export function createZyliadAPI(tokens: TokenProvider, text: TextFn) {
       if (authorized) {
         const token = await tokens.accessToken();
         if (!token) {
-          throw new ZyliadAPIError(text('Connectez-vous pour continuer.', 'Sign in to continue.'), { statusCode: 401 });
+          throw new ZyliadAPIError(text('Connectez-vous pour continuer.', 'Sign in to continue.'), {
+            statusCode: 401,
+            kind: 'sessionExpired',
+          });
         }
         headers.Authorization = `Bearer ${token}`;
       }
@@ -194,12 +201,12 @@ export function createZyliadAPI(tokens: TokenProvider, text: TextFn) {
 
       const data = await response.text();
       if (response.status < 200 || response.status >= 300) {
-        const trimmed = data.trim();
-        const message =
-          trimmed.length > 0
-            ? trimmed
-            : text(`Erreur API ${response.status}.`, `API error ${response.status}.`);
-        throw new ZyliadAPIError(message, { statusCode: response.status });
+        const kind = kindFromStatus(response.status);
+        const detail = kind === 'invalid' ? publicApiDetail(data) : undefined;
+        throw new ZyliadAPIError(
+          detail ?? text('La demande n’a pas pu aboutir.', 'The request could not be completed.'),
+          { statusCode: response.status, kind },
+        );
       }
       return data;
     }
@@ -209,7 +216,7 @@ export function createZyliadAPI(tokens: TokenProvider, text: TextFn) {
     try {
       return JSON.parse(raw) as T;
     } catch {
-      throw new ZyliadAPIError(text('Réponse API illisible.', 'Unreadable API response.'));
+      throw new ZyliadAPIError(text('Réponse API illisible.', 'Unreadable API response.'), { kind: 'unreadable' });
     }
   }
 
@@ -226,6 +233,11 @@ export function createZyliadAPI(tokens: TokenProvider, text: TextFn) {
     const data = await send('/v1/projects', 'GET', null, true);
     const list = decodeJson<SnakeProject[]>(data);
     return list.map(mapProject);
+  }
+
+  async function createProject(title: string, prompt: string): Promise<ZyliadProject> {
+    const data = await send('/v1/projects', 'POST', { title, prompt }, true);
+    return mapProject(decodeJson<SnakeProject>(data));
   }
 
   async function ask(messages: ZyliadAskMessage[], locale: string): Promise<ZyliadAskResult> {
@@ -327,12 +339,11 @@ export function createZyliadAPI(tokens: TokenProvider, text: TextFn) {
     }
 
     if (!response.ok) {
-      const snippet = (await response.text()).trim().slice(0, 8192);
-      const message =
-        snippet.length > 0
-          ? snippet
-          : text(`Erreur API ${response.status}.`, `API error ${response.status}.`);
-      throw new ZyliadAPIError(message, { statusCode: response.status });
+      const kind = kindFromStatus(response.status);
+      throw new ZyliadAPIError(
+        text('La demande n’a pas pu aboutir.', 'The request could not be completed.'),
+        { statusCode: response.status, kind },
+      );
     }
 
     const body = response.body;
@@ -494,6 +505,7 @@ export function createZyliadAPI(tokens: TokenProvider, text: TextFn) {
     health,
     me,
     listProjects,
+    createProject,
     ask,
     generation,
     generationEventsTicket,

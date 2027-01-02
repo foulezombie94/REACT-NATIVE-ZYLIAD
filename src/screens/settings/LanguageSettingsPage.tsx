@@ -1,5 +1,4 @@
 import { ScaledText } from '../../components/ScaledText';
-import * as Haptics from 'expo-haptics';
 import React from 'react';
 import {
   Pressable,
@@ -9,6 +8,7 @@ import {
 import { SvgXml } from 'react-native-svg';
 import { AppIcon } from '../../components/AppIcon';
 import { FLAG_FR, FLAG_US } from '../../data/flags';
+import { haptic } from '../../haptics';
 import { usePreferences } from '../../preferences';
 import { useTheme } from '../../theme';
 import type { AppLanguage } from '../../types';
@@ -71,14 +71,8 @@ function languagePreview(language: AppLanguage): { greeting: string; sample: str
 export function LanguageSettingsPage({ onBack }: { onBack: () => void }) {
   const theme = useTheme();
   const colors = useSettingsColors();
-  const { text, language, setLanguage, hapticsEnabled } = usePreferences();
+  const { text, language, setLanguage } = usePreferences();
   const preview = languagePreview(language);
-
-  const tick = () => {
-    if (hapticsEnabled) {
-      void Haptics.selectionAsync();
-    }
-  };
 
   return (
     <SettingsPageChrome title={text('Langue', 'Language')} onBack={onBack}>
@@ -113,7 +107,7 @@ export function LanguageSettingsPage({ onBack }: { onBack: () => void }) {
                 key={lang}
                 onPress={() => {
                   if (checked) return;
-                  tick();
+                  haptic('select');
                   setLanguage(lang);
                 }}
                 accessibilityRole="radio"
